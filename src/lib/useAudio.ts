@@ -247,26 +247,44 @@ function startMp3Loop(ctx: AudioContext, url: string): MusicLoop {
   const dest = masterGain(ctx);
   let source: AudioBufferSourceNode | null = null;
   let stopped = false;
+  let decoded: AudioBuffer | null = null;
+
+  function spawnSource() {
+    if (stopped || !decoded) return;
+    source = ctx.createBufferSource();
+    source.buffer = decoded;
+    source.loop = true;
+    source.connect(dest);
+    source.start();
+    // If the source ends unexpectedly (context was interrupted), restart it
+    source.onended = () => {
+      if (!stopped) spawnSource();
+    };
+  }
+
+  // When the AudioContext resumes after a suspension (e.g. tab backgrounded on mobile),
+  // the source node may have been silently killed — respawn it.
+  const onStateChange = () => {
+    if (ctx.state === "running" && !stopped && source === null && decoded !== null) {
+      spawnSource();
+    }
+  };
+  ctx.addEventListener("statechange", onStateChange);
 
   fetch(url)
     .then((r) => r.arrayBuffer())
     .then((buf) => ctx.decodeAudioData(buf))
-    .then((decoded) => {
+    .then((buf) => {
+      decoded = buf;
       if (stopped) return;
-      runWhenResumed(() => {
-        if (stopped) return;
-        source = ctx.createBufferSource();
-        source.buffer = decoded;
-        source.loop = true;
-        source.connect(dest);
-        source.start();
-      });
+      runWhenResumed(spawnSource);
     })
     .catch(() => { /* file missing — silent fallback */ });
 
   return {
     stop: () => {
       stopped = true;
+      ctx.removeEventListener("statechange", onStateChange);
       try { source?.stop(); } catch { /* already stopped */ }
       source = null;
     },

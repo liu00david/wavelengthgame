@@ -317,6 +317,7 @@ export default class GameServer implements Party.Server {
 
   private startPhase2() {
     this.clearTimer();
+    if (this.game.phase !== "phase1") return;
     // If nobody answered phase1, skip phase2 entirely — everyone gets 0
     if (this.phase1Answers.size === 0) {
       this.startPhase3();
@@ -342,6 +343,7 @@ export default class GameServer implements Party.Server {
 
   private startPhase3() {
     this.clearTimer();
+    if (this.game.phase !== "phase1" && this.game.phase !== "phase2") return;
     const prompt = this.game.prompt!;
     const N = this.lobby.N;
 
@@ -570,6 +572,21 @@ export default class GameServer implements Party.Server {
     conn.send(JSON.stringify({ type: "state", lobby: visibleLobby }));
     if (this.game.phase !== "lobby") {
       conn.send(JSON.stringify({ type: "game", game: this.game }));
+    }
+
+    // If a timed phase is active but phaseTimer is null (e.g. server restart lost the timer),
+    // reschedule it so the phase actually advances when time runs out.
+    if (this.phaseTimer === null && !this.game.paused && this.game.phaseEndsAt !== null) {
+      const remaining = this.game.phaseEndsAt - Date.now();
+      const phase = this.game.phase;
+      if (phase === "phase1" || phase === "phase2") {
+        const ms = Math.max(0, remaining);
+        this.phaseTimer = setTimeout(
+          () => phase === "phase1" ? this.startPhase2() : this.startPhase3(),
+          ms
+        );
+        console.log("[server] rescheduled lost timer for", phase, "in", ms, "ms");
+      }
     }
   }
 
@@ -1252,5 +1269,13 @@ export default class GameServer implements Party.Server {
       console.log("[server] host disconnected, grace period started:", nickname);
     }
     this.broadcastLobby();
+    // If a phase is active, re-check whether all remaining players have answered
+    if (this.game.phase === "phase1" && this.checkAllAnswered("phase1")) {
+      this.clearTimer();
+      this.startPhase2();
+    } else if (this.game.phase === "phase2" && this.checkAllAnswered("phase2")) {
+      this.clearTimer();
+      this.startPhase3();
+    }
   }
 }

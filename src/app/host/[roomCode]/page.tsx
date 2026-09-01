@@ -253,11 +253,28 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
     ? `Import (${Math.min(preview.length, slots)} of ${preview.length})`
     : "Import";
 
+  const [aiCopied, setAiCopied] = useState(false);
+  const aiPrompt = `Generate a CSV list of trivia/social questions for the game Consensus. Format: one question per line, no header row, columns are: type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh. Rules: type must be binary, scale, or mc. text must be under 60 characters. For mc, provide exactly 4 options (opt1–opt4), leave opt columns blank for binary/scale. For scale, optionally add labelLow and labelHigh (max 15 chars each), leave opt columns blank. For binary and mc, leave labelLow/labelHigh blank. Each line must have the right number of commas. Examples:\nbinary,Can you swim?\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain\n\nGenerate 10 questions with the theme/audience: [YOUR THEME HERE]`;
+
+  function handleCopyAiPrompt() {
+    navigator.clipboard.writeText(aiPrompt).then(() => {
+      setAiCopied(true);
+      setTimeout(() => setAiCopied(false), 2000);
+    });
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div>
         <p className={`${t.textMuted} text-xs mb-1`}>Format: <code className="text-[#4dd9d2]">type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh</code></p>
-        <p className={`${t.textFaint} text-xs`}>Types: <code>binary</code> · <code>scale</code> · <code>mc</code></p>
+        <p className={`${t.textFaint} text-xs mb-2`}>Types: <code>binary</code> · <code>scale</code> · <code>mc</code></p>
+        <div className={`bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-2 flex flex-col gap-1`}>
+          <p className={`${t.textMuted} text-xs font-bold mb-0.5`}>Rules</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">Question text</span> — max 60 chars</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">binary</span> — just type + text, no other columns</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">scale</span> — type + text, skip 4 opt cols, then optional low/high labels (max 15 chars each)</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">mc</span> — type + text + exactly 4 options (no duplicates)</p>
+        </div>
       </div>
       <button onClick={() => setRaw(TEMPLATE)}
         className={`self-start text-xs ${t.textMuted} hover:text-white underline underline-offset-2`}>
@@ -265,7 +282,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
       </button>
       <textarea
         value={raw}
-        onChange={(e) => { setRaw(e.target.value); setPreview([]); setErrors([]); setOverflowCount(0); }}
+        onChange={(e) => { setRaw(e.target.value); setPreview([]); setOverflowCount(0); }}
         placeholder={"binary,Can you swim?\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain"}
         rows={6}
         className={`w-full px-3 py-2 rounded-lg bg-[#0f2660] border border-[#2a4a8a] text-white text-sm font-mono placeholder:text-[#4a6a9a] outline-none focus:border-[#7862FF] resize-none`}
@@ -306,17 +323,29 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
           {importLabel}
         </button>
       </div>
+
+      <div className={`mt-1 bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-3 flex flex-col gap-2`}>
+        <p className={`${t.textMuted} text-xs font-bold`}>Generate with AI</p>
+        <p className={`${t.textFaint} text-xs leading-relaxed`}>
+          Copy this prompt into ChatGPT, Claude, or any AI. Replace <span className="text-white/60">[YOUR THEME HERE]</span> before sending.
+        </p>
+        <button onClick={handleCopyAiPrompt}
+          className={`self-start px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${aiCopied ? "bg-green-600/30 text-green-400 border border-green-600/40" : `${t.btnGhost}`}`}>
+          {aiCopied ? "Copied!" : "Copy AI prompt"}
+        </button>
+      </div>
     </div>
   );
 }
 
 // ---- Host question panel (wraps form + CSV + queue) ----
 
-function HostQuestionPanel({ needed, questions, onAdd, onDelete }: {
+function HostQuestionPanel({ needed, questions, onAdd, onDelete, onClear }: {
   needed: number;
   questions: Prompt[];
   onAdd: (prompts: Prompt[]) => void;
   onDelete: (id: string) => void;
+  onClear: () => void;
 }) {
   const [tab, setTab] = useState<"form" | "csv">("form");
 
@@ -326,9 +355,16 @@ function HostQuestionPanel({ needed, questions, onAdd, onDelete }: {
     <div className={`${t.bgSurface} rounded-2xl border ${t.borderSurface} shadow-xl p-6 mb-4`}>
       <div className="flex items-center justify-between mb-4">
         <h3 className={`${t.textMuted} text-sm uppercase tracking-widest`}>Your Questions</h3>
-        <span className={`text-sm font-bold font-mono ${questions.length >= needed ? "text-green-400" : t.textYellow}`}>
-          {questions.length} / {needed}
-        </span>
+        <div className="flex items-center gap-3">
+          {questions.length > 0 && (
+            <button onClick={onClear} className={`text-xs ${t.textMuted} hover:text-[#c94f7a] transition-colors`}>
+              Clear all
+            </button>
+          )}
+          <span className={`text-sm font-bold font-mono ${questions.length >= needed ? "text-green-400" : t.textYellow}`}>
+            {questions.length} / {needed}
+          </span>
+        </div>
       </div>
 
       {/* Queue */}
@@ -502,6 +538,10 @@ function HostContent({ roomCode }: { roomCode: string }) {
 
   function handleDeleteHostPrompt(id: string) {
     setHostPrompts((prev) => prev.filter((p) => p.id !== id));
+  }
+
+  function handleClearHostPrompts() {
+    setHostPrompts([]);
   }
 
   function handleKick(nickname: string) {
@@ -727,6 +767,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
               questions={hostPrompts}
               onAdd={handleAddHostPrompts}
               onDelete={handleDeleteHostPrompt}
+              onClear={handleClearHostPrompts}
             />
           </>
         )}
