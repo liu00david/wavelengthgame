@@ -254,7 +254,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
     : "Import";
 
   const [aiCopied, setAiCopied] = useState(false);
-  const aiPrompt = `Generate a CSV list of trivia/social questions for the game Consensus. Format: one question per line, no header row, columns are: type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh. Rules: type must be binary, scale, or mc. text must be under 60 characters. For mc, provide exactly 4 options (opt1–opt4), leave opt columns blank for binary/scale. For scale, optionally add labelLow and labelHigh (max 15 chars each), leave opt columns blank. For binary and mc, leave labelLow/labelHigh blank. Each line must have the right number of commas. Examples:\nbinary,Can you swim?\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain\n\nGenerate 10 questions with the theme/audience: [YOUR THEME HERE]`;
+  const aiPrompt = `Generate a CSV list of trivia/social questions for the game Consensus. Format: one question per line, no header row, columns are: type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh. Rules: type must be binary, scale, or mc. text must be under 60 characters. Binary questions are simple Yes/No questions and take no custom options or labels; leave all option and label columns completely blank. For mc, provide exactly 4 options (opt1–opt4) and leave label columns blank. For scale, leave opt columns blank, but optionally add labelLow and labelHigh (max 15 chars each). For binary and mc, leave labelLow/labelHigh blank. Each line must have the right number of commas. Examples:\nbinary,Can you swim?,,,,,,,\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain,,\n\nGenerate 10 questions with the theme/audience: [YOUR THEME HERE]. Output as plain text only — no markdown, no code blocks, no explanation.`;
 
   function handleCopyAiPrompt() {
     navigator.clipboard.writeText(aiPrompt).then(() => {
@@ -280,34 +280,54 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
         className={`self-start text-xs ${t.textMuted} hover:text-white underline underline-offset-2`}>
         Load example
       </button>
-      <textarea
-        value={raw}
-        onChange={(e) => { setRaw(e.target.value); setPreview([]); setOverflowCount(0); }}
-        placeholder={"binary,Can you swim?\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain"}
-        rows={6}
-        className={`w-full px-3 py-2 rounded-lg bg-[#0f2660] border border-[#2a4a8a] text-white text-sm font-mono placeholder:text-[#4a6a9a] outline-none focus:border-[#7862FF] resize-none`}
-      />
-      {errors.length > 0 && (
-        <div className="bg-[#9a3558]/20 border border-[#9a3558]/40 rounded-lg p-3 flex flex-col gap-1">
-          {errors.map((e, i) => <p key={i} className="text-[#c94f7a] text-xs">{e}</p>)}
+
+      {/* Side-by-side: textarea ← → preview */}
+      <div className="flex items-stretch gap-2">
+        {/* Left: raw CSV input */}
+        <div className="flex-1 min-w-0">
+          <textarea
+            value={raw}
+            onChange={(e) => { setRaw(e.target.value); setPreview([]); setOverflowCount(0); }}
+            placeholder={"binary,Can you swim?\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain"}
+            rows={6}
+            className={`w-full h-full px-3 py-2 rounded-lg bg-[#0f2660] border border-[#2a4a8a] text-white text-xs font-mono placeholder:text-[#4a6a9a] outline-none focus:border-[#7862FF] resize-none leading-[1.1]`}
+          />
         </div>
-      )}
-      {preview.length > 0 && (
-        <div className="bg-[#1a3580]/40 border border-[#2a4a8a] rounded-lg p-3">
-          <p className={`${t.textMuted} text-xs mb-2`}>{preview.length} question{preview.length !== 1 ? "s" : ""} parsed</p>
-          {preview.map((p, i) => (
-            <p key={i} className={`text-xs truncate ${i >= slots ? "text-[#4a6a9a] line-through" : "text-white"}`}>
-              <span className={`${t.textMuted} mr-1`}>{i + 1}.</span>{p.text}
-              <span className={`${t.textFaint} ml-1`}>({p.type})</span>
-            </p>
-          ))}
-          {preview.length > slots && (
-            <p className={`${t.textYellow} text-xs mt-2`}>
-              {preview.length - slots} question{preview.length - slots !== 1 ? "s" : ""} will be discarded — only {slots} slot{slots !== 1 ? "s" : ""} remaining
-            </p>
+
+        {/* Arrow */}
+        <div className="flex flex-col items-center justify-center shrink-0 gap-1">
+          <span className={`text-lg ${preview.length > 0 ? "text-[#7862FF]" : t.textFaint}`}>→</span>
+        </div>
+
+        {/* Right: parsed preview */}
+        <div className={`flex-1 min-w-0 rounded-lg border text-xs overflow-y-auto ${preview.length > 0 || errors.length > 0 ? "border-[#2a4a8a] bg-[#0a1a40]" : "border-[#1a3060] bg-[#0a1530]"}`} style={{ maxHeight: "9rem" }}>
+          {preview.length === 0 && errors.length === 0 && (
+            <p className={`${t.textFaint} text-xs px-3 py-2 italic`}>Parsed questions appear here</p>
+          )}
+          {errors.length > 0 && (
+            <div className="px-3 py-2 flex flex-col gap-1">
+              {errors.map((e, i) => <p key={i} className="text-[#c94f7a] text-xs">{e}</p>)}
+            </div>
+          )}
+          {preview.length > 0 && (
+            <div className="px-3 py-2 flex flex-col gap-1">
+              <p className={`${t.textMuted} text-xs mb-1`}>{preview.length} parsed</p>
+              {preview.map((p, i) => (
+                <p key={i} className={`text-xs truncate ${i >= slots ? "text-[#4a6a9a] line-through" : "text-white"}`}>
+                  <span className={`${t.textMuted} mr-1`}>{i + 1}.</span>{p.text}
+                  <span className={`${t.textFaint} ml-1`}>({p.type === "multiple_choice" ? "mc" : p.type})</span>
+                </p>
+              ))}
+              {preview.length > slots && (
+                <p className={`${t.textYellow} text-xs mt-1`}>
+                  {preview.length - slots} will be discarded ({slots} slot{slots !== 1 ? "s" : ""} left)
+                </p>
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
+
       {overflowCount > 0 && (
         <p className={`${t.textYellow} text-xs`}>
           {overflowCount} question{overflowCount !== 1 ? "s" : ""} discarded — queue was full
@@ -315,7 +335,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
       )}
       <div className="flex gap-2">
         <button onClick={handleParse} disabled={!raw.trim()}
-          className={`flex-1 py-2 rounded-lg ${t.btnGhost} text-sm font-bold disabled:opacity-40`}>
+          className={`flex-1 py-2 rounded-lg ${t.btnYellow} text-sm disabled:opacity-40`}>
           Validate
         </button>
         <button onClick={handleImport} disabled={importDisabled}
@@ -324,14 +344,11 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
         </button>
       </div>
 
-      <div className={`mt-1 bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-3 flex flex-col gap-2`}>
-        <p className={`${t.textMuted} text-xs font-bold`}>Generate with AI</p>
-        <p className={`${t.textFaint} text-xs leading-relaxed`}>
-          Copy this prompt into ChatGPT, Claude, or any AI. Replace <span className="text-white/60">[YOUR THEME HERE]</span> before sending.
-        </p>
+      <div className={`mt-1 bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
+        <p className={`${t.textFaint} text-xs`}>Generate with AI — copy prompt into ChatGPT/Claude, fill in your theme</p>
         <button onClick={handleCopyAiPrompt}
-          className={`self-start px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${aiCopied ? "bg-green-600/30 text-green-400 border border-green-600/40" : `${t.btnGhost}`}`}>
-          {aiCopied ? "Copied!" : "Copy AI prompt"}
+          className={`shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition-all ${aiCopied ? "bg-green-600/30 text-green-400 border border-green-600/40" : `${t.btnGhost}`}`}>
+          {aiCopied ? "Copied!" : "Copy prompt"}
         </button>
       </div>
     </div>
@@ -340,12 +357,14 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
 
 // ---- Host question panel (wraps form + CSV + queue) ----
 
-function HostQuestionPanel({ needed, questions, onAdd, onDelete, onClear }: {
+function HostQuestionPanel({ needed, questions, onAdd, onDelete, onClear, randomize, onToggleRandomize }: {
   needed: number;
   questions: Prompt[];
   onAdd: (prompts: Prompt[]) => void;
   onDelete: (id: string) => void;
   onClear: () => void;
+  randomize: boolean;
+  onToggleRandomize: () => void;
 }) {
   const [tab, setTab] = useState<"form" | "csv">("form");
 
@@ -361,6 +380,13 @@ function HostQuestionPanel({ needed, questions, onAdd, onDelete, onClear }: {
               Clear all
             </button>
           )}
+          <button
+            onClick={onToggleRandomize}
+            className={`flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg transition-all ${randomize ? "bg-[#7862FF]/20 text-[#a99dff] border border-[#7862FF]/40" : `${t.btnGhost} ${t.textMuted}`}`}
+          >
+            <span>Randomize</span>
+            <span>{randomize ? "ON" : "OFF"}</span>
+          </button>
           <span className={`text-sm font-bold font-mono ${questions.length >= needed ? "text-green-400" : t.textYellow}`}>
             {questions.length} / {needed}
           </span>
@@ -752,24 +778,15 @@ function HostContent({ roomCode }: { roomCode: string }) {
         </div>
 
         {gameMode === "host_questions" && (
-          <>
-            <div className="flex items-center gap-3 mb-3 px-1">
-              <button
-                onClick={() => setRandomizeHostOrder((v) => !v)}
-                className={`w-10 h-6 rounded-full transition-colors relative shrink-0 ${randomizeHostOrder ? "bg-[#7862FF]" : "bg-[#2a4a8a]"}`}
-              >
-                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${randomizeHostOrder ? "translate-x-4" : "translate-x-0"}`} />
-              </button>
-              <span className={`${t.textMuted} text-sm`}>Randomize question order</span>
-            </div>
-            <HostQuestionPanel
-              needed={numQuestions}
-              questions={hostPrompts}
-              onAdd={handleAddHostPrompts}
-              onDelete={handleDeleteHostPrompt}
-              onClear={handleClearHostPrompts}
-            />
-          </>
+          <HostQuestionPanel
+            needed={numQuestions}
+            questions={hostPrompts}
+            onAdd={handleAddHostPrompts}
+            onDelete={handleDeleteHostPrompt}
+            onClear={handleClearHostPrompts}
+            randomize={randomizeHostOrder}
+            onToggleRandomize={() => setRandomizeHostOrder((v) => !v)}
+          />
         )}
 
         {(() => {
