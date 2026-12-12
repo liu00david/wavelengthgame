@@ -1,4 +1,5 @@
-import type * as Party from "partykit/server";
+import { Server, routePartykitRequest } from "partyserver";
+import type { Connection, WSMessage } from "partyserver";
 import { createClient } from "@supabase/supabase-js";
 import { PROMPTS_BY_BANK, getPromptsForGame } from "../src/lib/prompts";
 import type { QuestionBank } from "../src/lib/prompts";
@@ -193,7 +194,7 @@ function computeScores(
 }
 
 
-export default class GameServer implements Party.Server {
+export class GameServer extends Server<Env> {
   private lobby: LobbyState = { players: [], locked: false, N: 0, disconnectedNicknames: [] };
   private hasHost = false; // true once a host has joined this room
   private rejoinTimers: Map<string, ReturnType<typeof setTimeout>> = new Map(); // nickname -> timer
@@ -232,8 +233,6 @@ export default class GameServer implements Party.Server {
   private hostName: string = "Host";
   private validatedHostToken: string | null = null;
 
-  constructor(readonly room: Party.Room) {}
-
   private broadcastLobby() {
     const visibleLobby = {
       ...this.lobby,
@@ -242,12 +241,12 @@ export default class GameServer implements Party.Server {
       disconnectedNicknames: [...this.rejoinTimers.keys()],
     };
     const msg = JSON.stringify({ type: "state", lobby: visibleLobby });
-    this.room.broadcast(msg);
+    this.broadcast(msg);
   }
 
   private broadcastGame() {
     const msg = JSON.stringify({ type: "game", game: this.game });
-    this.room.broadcast(msg);
+    this.broadcast(msg);
   }
 
   private clearTimer() {
@@ -425,8 +424,8 @@ export default class GameServer implements Party.Server {
   }
 
   private async saveGameToSupabase(leaderboard: PlayerScore[]) {
-    const url = this.room.env.SUPABASE_URL as string;
-    const key = this.room.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const url = this.env.SUPABASE_URL;
+    const key = this.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return;
 
     const supabase = createClient(url, key);
@@ -444,7 +443,7 @@ export default class GameServer implements Party.Server {
     const { data: gameRow, error: gameError } = await supabase
       .from("games")
       .insert({
-        room_code: this.room.id,
+        room_code: this.name,
         host_name: this.hostName,
         started_at: startedAt.toISOString(),
         ended_at: endedAt.toISOString(),
@@ -516,11 +515,11 @@ export default class GameServer implements Party.Server {
   }
 
   private async deactivateRoom() {
-    const url = this.room.env.SUPABASE_URL as string;
-    const key = this.room.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const url = this.env.SUPABASE_URL;
+    const key = this.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return;
     const supabase = createClient(url, key);
-    await supabase.from("hosts").update({ active: false }).eq("room_code", this.room.id).eq("active", true);
+    await supabase.from("hosts").update({ active: false }).eq("room_code", this.name).eq("active", true);
     // Clear cached token so a new registration for this code validates fresh
     this.validatedHostToken = null;
   }
@@ -530,15 +529,15 @@ export default class GameServer implements Party.Server {
     // Use cached value if already validated this session
     if (this.validatedHostToken !== null) return token === this.validatedHostToken;
 
-    const url = this.room.env.SUPABASE_URL as string;
-    const key = this.room.env.SUPABASE_SERVICE_ROLE_KEY as string;
+    const url = this.env.SUPABASE_URL;
+    const key = this.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!url || !key) return false;
 
     const supabase = createClient(url, key);
     const { data } = await supabase
       .from("hosts")
       .select("host_token")
-      .eq("room_code", this.room.id)
+      .eq("room_code", this.name)
       .order("created_at", { ascending: false })
       .limit(1)
       .single();
@@ -562,8 +561,8 @@ export default class GameServer implements Party.Server {
       .every((nick) => this.phase2Predictions.has(nick));
   }
 
-  onConnect(conn: Party.Connection) {
-    console.log("[server] onConnect", conn.id, "room:", this.room.id, "hasHost:", this.hasHost, "players:", this.lobby.players.length);
+  onConnect(conn: Connection) {
+    console.log("[server] onConnect", conn.id, "room:", this.name, "hasHost:", this.hasHost, "players:", this.lobby.players.length);
     const visibleLobby = {
       ...this.lobby,
       players: this.lobby.players.filter((p) => !p.isHost),
@@ -576,11 +575,13 @@ export default class GameServer implements Party.Server {
 
     // If a timed phase is active but phaseTimer is null (e.g. server restart lost the timer),
     // reschedule it so the phase actually advances when time runs out.
+    // Guard against concurrent onConnect calls both seeing phaseTimer===null: only one wins.
     if (this.phaseTimer === null && !this.game.paused && this.game.phaseEndsAt !== null) {
-      const remaining = this.game.phaseEndsAt - Date.now();
       const phase = this.game.phase;
       if (phase === "phase1" || phase === "phase2") {
+        const remaining = this.game.phaseEndsAt - Date.now();
         const ms = Math.max(0, remaining);
+        // Set phaseTimer immediately so concurrent onConnect calls don't double-schedule
         this.phaseTimer = setTimeout(
           () => phase === "phase1" ? this.startPhase2() : this.startPhase3(),
           ms
@@ -590,8 +591,8 @@ export default class GameServer implements Party.Server {
     }
   }
 
-  async onMessage(message: string, sender: Party.Connection) {
-    if (message.length > 2048) return;
+  async onMessage(sender: Connection, message: WSMessage) {
+    if (typeof message !== "string" || message.length > 2048) return;
     let msg: ClientMessage;
     try {
       msg = JSON.parse(message) as ClientMessage;
@@ -613,7 +614,7 @@ export default class GameServer implements Party.Server {
           const timer = this.rejoinTimers.get(takenPlayer.nickname);
           if (timer !== undefined) { clearTimeout(timer); this.rejoinTimers.delete(takenPlayer.nickname); }
           takenPlayer.id = sender.id;
-          sender.send(JSON.stringify({ type: "connected", roomId: this.room.id, isHost: takenPlayer.isHost }));
+          sender.send(JSON.stringify({ type: "connected", roomId: this.name, isHost: takenPlayer.isHost }));
           this.broadcastLobby();
           if (this.game.phase !== "lobby") {
             sender.send(JSON.stringify({ type: "game", game: this.game }));
@@ -663,7 +664,7 @@ export default class GameServer implements Party.Server {
         sender.send(
           JSON.stringify({
             type: "connected",
-            roomId: this.room.id,
+            roomId: this.name,
             isHost: player.isHost,
           })
         );
@@ -685,7 +686,7 @@ export default class GameServer implements Party.Server {
         }
         // If the previous connection is still open, this is a duplicate tab
         if (player.id !== sender.id) {
-          const existingConn = this.room.getConnection(player.id);
+          const existingConn = this.getConnection(player.id);
           if (existingConn) {
             sender.send(JSON.stringify({ type: "duplicate_tab" }));
             return;
@@ -703,13 +704,13 @@ export default class GameServer implements Party.Server {
         sender.send(
           JSON.stringify({
             type: "connected",
-            roomId: this.room.id,
+            roomId: this.name,
             isHost: player.isHost,
           })
         );
         if (player.isHost && wasInGrace) {
           console.log("[server] host reconnected:", msg.nickname);
-          this.room.broadcast(JSON.stringify({ type: "host_reconnected" }));
+          this.broadcast(JSON.stringify({ type: "host_reconnected" }));
         }
         this.broadcastLobby();
         if (this.game.phase !== "lobby") {
@@ -904,7 +905,7 @@ export default class GameServer implements Party.Server {
       // Send privately to host
       const hostPlayer = this.lobby.players.find((p) => p.isHost);
       if (hostPlayer) {
-        const hostConn = this.room.getConnection(hostPlayer.id);
+        const hostConn = this.getConnection(hostPlayer.id);
         if (hostConn) {
           hostConn.send(JSON.stringify({
             type: "question_received",
@@ -1050,7 +1051,7 @@ export default class GameServer implements Party.Server {
         roundResult: null, leaderboard: [], N: 0, phase1AnsweredCount: 0, phase1AnsweredNicknames: [], answeredCount: 0, answeredNicknames: [], doubleDownUsed: [], paused: false, pausedTimeRemaining: null,
         submittedQuestionCount: 0, mode: "game_questions", questionBank: "general",
       };
-      this.room.broadcast(JSON.stringify({ type: "disbanded" }));
+      this.broadcast(JSON.stringify({ type: "disbanded" }));
       return;
     }
 
@@ -1114,7 +1115,7 @@ export default class GameServer implements Party.Server {
         submittedQuestionCount: 0, mode: "game_questions", questionBank: "general",
       };
       this.broadcastLobby();
-      this.room.broadcast(JSON.stringify({ type: "game", game: this.game }));
+      this.broadcast(JSON.stringify({ type: "game", game: this.game }));
       return;
     }
 
@@ -1124,7 +1125,7 @@ export default class GameServer implements Party.Server {
       // Notify the kicked player before removing
       const kickedPlayer = this.lobby.players.find((p) => p.nickname === msg.nickname);
       if (kickedPlayer) {
-        const kickedConn = this.room.getConnection(kickedPlayer.id);
+        const kickedConn = this.getConnection(kickedPlayer.id);
         kickedConn?.send(JSON.stringify({ type: "kicked" }));
         // Cancel any pending rejoin timer
         const timer = this.rejoinTimers.get(msg.nickname);
@@ -1212,7 +1213,7 @@ export default class GameServer implements Party.Server {
     }
   }
 
-  async onRequest(req: Party.Request) {
+  async onRequest(req: Request) {
     if (req.method === "GET") {
       const inProgress = this.hasHost && this.lobby.locked;
       const playerNicknames = this.lobby.players.filter((p) => !p.isHost).map((p) => p.nickname);
@@ -1228,7 +1229,7 @@ export default class GameServer implements Party.Server {
     return new Response("Method not allowed", { status: 405 });
   }
 
-  onClose(conn: Party.Connection) {
+  onClose(conn: Connection) {
     const player = this.lobby.players.find((p) => p.id === conn.id);
     if (!player) return;
     const nickname = player.nickname;
@@ -1250,7 +1251,7 @@ export default class GameServer implements Party.Server {
           roundResult: null, leaderboard: [], N: 0, phase1AnsweredCount: 0, phase1AnsweredNicknames: [], answeredCount: 0, answeredNicknames: [], doubleDownUsed: [], paused: false, pausedTimeRemaining: null,
           submittedQuestionCount: 0, mode: "game_questions", questionBank: "general",
         };
-        this.room.broadcast(JSON.stringify({ type: "disbanded" }));
+        this.broadcast(JSON.stringify({ type: "disbanded" }));
         this.deactivateRoom().catch((e) => console.error("[supabase] deactivate failed:", e));
       } else {
         this.lobby.players = this.lobby.players.filter((p) => p.nickname !== nickname);
@@ -1265,7 +1266,7 @@ export default class GameServer implements Party.Server {
     this.rejoinTimers.set(nickname, timer);
 
     if (player.isHost) {
-      this.room.broadcast(JSON.stringify({ type: "host_disconnected" }));
+      this.broadcast(JSON.stringify({ type: "host_disconnected" }));
       console.log("[server] host disconnected, grace period started:", nickname);
     }
     this.broadcastLobby();
@@ -1279,3 +1280,14 @@ export default class GameServer implements Party.Server {
     }
   }
 }
+
+// Worker entry: routes /parties/main/<room> to the GameServer Durable Object
+// (binding "Main" -> party "main", so existing client URLs keep working).
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    return (
+      (await routePartykitRequest(request, env)) ??
+      new Response("Not Found", { status: 404 })
+    );
+  },
+} satisfies ExportedHandler<Env>;

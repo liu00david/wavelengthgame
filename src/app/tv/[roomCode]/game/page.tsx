@@ -13,9 +13,14 @@ function useCountdown(phaseEndsAt: number | null): number {
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     if (!phaseEndsAt) { setSecs(0); return; }
-    const tick = () => setSecs(Math.max(0, (phaseEndsAt - Date.now()) / 1000));
+    let id: ReturnType<typeof setInterval>;
+    const tick = () => {
+      const remaining = Math.max(0, (phaseEndsAt - Date.now()) / 1000);
+      setSecs(remaining);
+      if (remaining === 0) clearInterval(id);
+    };
     tick();
-    const id = setInterval(tick, 50);
+    id = setInterval(tick, 50);
     return () => clearInterval(id);
   }, [phaseEndsAt]);
   return secs;
@@ -166,7 +171,8 @@ function CountdownOverlay({ onDone, onDigit, onSlide }: { onDone: () => void; on
       setTimeout(() => { setStep("3"); onDigit?.(3); },               11000),
       setTimeout(() => { setStep("2"); onDigit?.(2); },               12000),
       setTimeout(() => { setStep("1"); onDigit?.(1); },               13000),
-      setTimeout(() => { setStep("done"); onDone(); },                13800),
+      // Match server's 13600ms timer so overlay dismisses in sync with phase1 broadcast
+      setTimeout(() => { setStep("done"); onDone(); },                13600),
     ];
     return () => timers.forEach(clearTimeout);
   }, [onDone, onDigit, onSlide]);
@@ -176,6 +182,8 @@ function CountdownOverlay({ onDone, onDigit, onSlide }: { onDone: () => void; on
   const isTagline = step === "tagline_in" || step === "tagline_out";
   const digit = step === "3" ? "3" : step === "2" ? "2" : step === "1" ? "1" : null;
   const rule = ruleIndex !== null ? RULES[ruleIndex] : null;
+
+  if (step === "done") return null;
 
   return (
     <div className={`absolute inset-0 z-50 flex flex-col items-center justify-center ${t.bgPage} overflow-hidden`}>

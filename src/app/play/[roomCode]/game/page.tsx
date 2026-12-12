@@ -11,9 +11,14 @@ function useCountdown(phaseEndsAt: number | null): number {
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     if (!phaseEndsAt) { setSecs(0); return; }
-    const tick = () => setSecs(Math.max(0, (phaseEndsAt - Date.now()) / 1000));
+    let id: ReturnType<typeof setInterval>;
+    const tick = () => {
+      const remaining = Math.max(0, (phaseEndsAt - Date.now()) / 1000);
+      setSecs(remaining);
+      if (remaining === 0) clearInterval(id);
+    };
     tick();
-    const id = setInterval(tick, 50);
+    id = setInterval(tick, 50);
     return () => clearInterval(id);
   }, [phaseEndsAt]);
   return secs;

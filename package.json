@@ -3,23 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n \"next,party\" -c \"blue,yellow\" \"next dev\" \"partykit dev --port 1999\"",
+    "dev": "concurrently -n \"next,party\" -c \"blue,yellow\" \"next dev\" \"wrangler dev --port 1999\"",
     "dev:next": "next dev",
-    "dev:party": "partykit dev --port 1999",
+    "dev:party": "wrangler dev --port 1999",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "deploy:party": "wrangler deploy"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.108.2",
     "next": "16.2.1",
-    "partykit": "^0.0.115",
+    "partyserver": "^0.5.10",
     "partysocket": "^1.1.16",
     "qrcode.react": "^4.2.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261210.1",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -28,6 +30,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.1",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.173.1"
   }
 }
