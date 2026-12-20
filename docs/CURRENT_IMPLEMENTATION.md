@@ -10,10 +10,10 @@ A real-time party game about reading the room. Players answer questions, then pr
 |-------|-----------|
 | Frontend | Next.js (App Router), React |
 | Styling | Tailwind CSS v4 |
-| Real-time | PartyKit (WebSocket server) |
+| Real-time | PartyServer on Cloudflare Durable Objects (WebSocket server) |
 | Database | Supabase (Postgres) |
 | Frontend deploy | Vercel |
-| Server deploy | partykit.dev |
+| Server deploy | Cloudflare Workers (`npm run deploy:party`) |
 
 ---
 
@@ -37,16 +37,22 @@ src/
       game/page.tsx                 # TV display screen (questions, results, podium)
     api/
       register/route.ts             # POST — create host record, generate room code
-      room/[code]/route.ts          # GET — check room existence (Supabase + PartyKit)
-      room/[code]/deactivate/route.ts  # POST — mark room inactive in Supabase
+      room/[code]/route.ts          # GET — check room existence (Supabase + party server)
+      room/[code]/deactivate/route.ts  # POST — mark room inactive in Supabase (host token required)
   lib/
-    types.ts                        # Shared TypeScript types (GameState, PlayerScore, etc.)
+    types.ts                        # Client/server protocol types (GameState, messages, etc.)
+    scoring.ts                      # Scoring, Double Down, Underdog Boost (pure functions)
+    screenZoom.ts                   # Per-screen (TV / host) zoom storage + boot script
+    useCountdown.ts                 # Shared phase countdown hook
+    podium.ts                       # Final podium placement (handles ties)
     prompts.ts                      # Question banks (General, Coworkers, Hot Seat) + metadata
     theme.ts                        # Design tokens (colors, bg classes, button variants)
-    useParty.ts                     # PartyKit WebSocket hook
+    useParty.ts                     # PartySocket WebSocket hook
     supabase.ts                     # Supabase client (service role, server-only)
 party/
-  index.ts                          # PartyKit server — all game logic + Supabase writes
+  index.ts                          # Durable Object wrapper — storage, alarms, Supabase writes
+  room.ts                           # GameRoom — all game logic (platform-free, unit-tested)
+tests/                              # `npm test` — scoring + game engine tests (node:test)
 docs/
   CURRENT_IMPLEMENTATION.md        # This file
   DATABASE.md                      # Supabase table schemas and write timeline
@@ -157,10 +163,22 @@ Off by 2.0 or more = 0 points. Steep quadratic drop.
 
 Rarer winning answers score higher. Ties: any tied winner counts as correct.
 
+All scoring lives in `src/lib/scoring.ts` (pure functions, unit-tested in `tests/scoring.test.ts`).
+
 ### Double Down
 One use per game per player, submitted in Phase 2:
-- Correct → **2× base score**
-- Wrong → **0 points**
+- Base score ≥ **750** (`DOUBLE_DOWN_THRESHOLD`) → **2× base score**
+- Below 750 → **0 points**
+
+### Last round
+The final question is worth ×2 (×3 with a successful Double Down), announced by a 5 s
+`final_round` phase. `applyDoubleDown(base, doubled, finalRound)` / `roundMultiplier()`.
+
+### Underdog Boost
+On by default (`start_game.comebackBoost`). In the last `clamp(ceil(totalRounds/4), 2, 4)` rounds
+(`comebackFromRound`), the server snapshots last place (bottom two with 6+ players, ties included,
+3+ players required) into `GameState.underdogs` at the start of each round. Their round score is
+multiplied by **1.5** after Double Down. Recorded per round in `RoundResult.underdogs`.
 
 ---
 
@@ -183,20 +201,33 @@ Four tables. All writes are non-blocking and happen at game end. See `docs/DATAB
 
 No traditional auth. Security is token-based:
 
-- **Host token** — 32-char random string generated at registration, stored in `localStorage` and in Supabase `hosts.host_token`. Required to join as host or rejoin after disconnect.
-- **Room code** — 4-letter consonant code, checked for active uniqueness before generation.
+- **Host token** — 32-char `crypto.randomBytes` (base64url) string generated at registration, stored in `localStorage` and in Supabase `hosts.host_token`. Required to join as host or rejoin after disconnect.
+- **Room code** — 4-letter consonant code (`crypto.randomInt`), checked for active uniqueness before generation.
+- **Deactivate** — `POST /api/room/[code]/deactivate` requires `{ hostToken }` matching the room's active `hosts` row.
+- **Host slot** — joining with the host's nickname always requires a valid, active host token (also when the host is disconnected).
+- **Local dev without Supabase** — with `SUPABASE_URL` unset, `next dev` issues room codes without a database, and the party server accepts hosts only when `DEV_ALLOW_UNVERIFIED_HOSTS=1`. Neither applies to production builds/deploys.
 - **Player session** — nickname + room code stored in `localStorage`. Rejoin is allowed within a 10-minute grace window after disconnect.
 - **Duplicate tab detection** — `BroadcastChannel` ping/pong on player page; server-side connection check on host page.
 
 ---
 
-## Server (`party/index.ts`)
+## Server (`party/index.ts` + `party/room.ts`)
 
-The PartyKit server owns all game state in memory. Key responsibilities:
+`party/index.ts` is a thin PartyServer (Cloudflare Durable Object) wrapper: it loads/saves the room
+snapshot to Durable Object storage after every change and arms a DO alarm for the next deadline
+(phase timer, countdown, rejoin grace). `party/room.ts` (`GameRoom`) holds all game logic with no
+Cloudflare imports, so it is unit-tested directly in `tests/room.test.ts`. Key responsibilities:
 
 - Room lifecycle: join, rejoin, lock, disband, play again
 - Host token validation via Supabase on join and rejoin
-- Phase transitions with server-side timers (phase1, phase2 auto-advance)
+- Phase transitions with alarm-backed deadlines (phase1, phase2 auto-advance) that survive restarts
+- Timers: every `game` message carries `serverNow`; screens estimate their clock offset from it
+  (`src/lib/serverClock.ts`) and count down on the server's clock. The round-1 intro and the
+  last-round announcement are timed from `phaseEndsAt` (`src/lib/timing.ts`), so the TV, phones
+  and host stay in step even if a screen joins late or reloads. Answers are accepted for 0.5 s
+  (`ANSWER_GRACE_MS`) after the time shown on screen runs out
+- "Everyone answered" waits up to 15 s (`ANSWER_WAIT_MS`) for a dropped phone, then skips it, so a dead phone can't stall a round but a Wi-Fi blip doesn't cost anyone their answer; nobody is skipped while paused
+- Message validation: answers/predictions must fit the prompt type; messages over 64 KB are dropped
 - Storing `phase1Answers` and `phase2Predictions` per player
 - Computing `actualResult` and per-player `scores` at end of phase2
 - Building `leaderboard` with `total`, `roundScore`, `rank`
@@ -229,4 +260,5 @@ All design tokens in one place. Key colors:
 - `localStorage` — host name, host token, host session (room code), player session (room code + nickname)
 - `sessionStorage` — game settings (numQuestions, timings, mode) saved on lock, restored on next game
 - Supabase — host records and completed game data
-- PartyKit server memory — all live game state (lost on server restart)
+- Durable Object storage — live game state (`room` key), so a deploy or eviction mid-game resumes where it left off; deleted once the room is empty and idle
+- Per-screen zoom — `consensus_zoom_tv` / `consensus_zoom_host` in `localStorage` (TV and host each keep their own size; `?zoom=150` on a URL sets it)

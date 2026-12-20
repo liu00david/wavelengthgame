@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 // Mute state lives on window so it survives lobby → game page navigation
 function getMuted(): boolean {
@@ -361,33 +361,38 @@ function getAudioStarted(): boolean {
   return w.__audioStarted ?? false;
 }
 
+// Muted / audio-started live outside React (they span page navigations); components subscribe
+const audioListeners = new Set<() => void>();
+function subscribeAudio(cb: () => void) {
+  audioListeners.add(cb);
+  return () => { audioListeners.delete(cb); };
+}
+function notifyAudio() {
+  audioListeners.forEach((l) => l());
+}
+
 export function useAudio() {
   const loopRef = useRef<MusicLoop | null>(null);
   const lastPhaseRef = useRef<string | null>(null);
   const currentLoopEventRef = useRef<AudioEvent | null>(null);
   const [currentLoop, setCurrentLoop] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
-  // Initialize to false to match SSR, then synchronously correct before first paint
-  const [muted, setMuted] = useState(false);
-  const [audioStarted, setAudioStarted] = useState(false);
-  useLayoutEffect(() => {
-    setMuted(getMuted());
-    setAudioStarted(getAudioStarted());
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // false while server-rendering / hydrating, then the real values
+  const muted = useSyncExternalStore(subscribeAudio, getMuted, () => false);
+  const audioStarted = useSyncExternalStore(subscribeAudio, getAudioStarted, () => false);
 
   const startAudio = useCallback(() => {
     const w = window as typeof window & { __audioStarted?: boolean };
     w.__audioStarted = true;
     try { sessionStorage.setItem(SESSION_AUDIO_KEY, "1"); } catch { /* private browsing */ }
-    setAudioStarted(true);
+    notifyAudio();
     onFirstGesture();
   }, []);
 
   const toggleMute = useCallback(() => {
     const next = !getMuted();
     setMutedGlobal(next);
-    setMuted(next);
+    notifyAudio();
   }, []);
 
   const stopLoop = useCallback(() => {
@@ -505,7 +510,7 @@ export function useAudio() {
     if (phase === "phase2")              play("phase2_start");
     if (phase === "phase3")              { stopLoop(); play("phase3_start"); }
     if (phase === "ended")               play("endgame_music");
-    if (phase === "countdown" || phase === "leaderboard") stopLoop();
+    if (phase === "countdown" || phase === "leaderboard" || phase === "final_round") stopLoop();
   }, [play, stopLoop]);
 
   return { play, syncPhase, currentLoop, paused, pauseAudio, resumeAudio, muted, toggleMute, audioStarted, startAudio };

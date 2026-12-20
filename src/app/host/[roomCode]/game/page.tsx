@@ -3,18 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useParty } from "@/lib/useParty";
+import { useCountdown } from "@/lib/useCountdown";
+import { useBrowserStorage } from "@/lib/useBrowserStorage";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
-import type { RoundResult } from "@/lib/types";
+import { FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER } from "@/lib/scoring";
+import type { SubmittedQuestion } from "@/lib/types";
 
-type CollectedQuestion = {
-  id: string;
-  text: string;
-  type: string;
-  options?: string[];
-  labelLow?: string;
-  labelHigh?: string;
-  submittedBy: string;
-};
+type CollectedQuestion = SubmittedQuestion;
 
 type QuestionPayload = {
   text: string;
@@ -160,47 +155,8 @@ function HostQuestionForm({ onSubmit }: { onSubmit: (q: QuestionPayload) => void
   );
 }
 
-function useCountdown(phaseEndsAt: number | null): number {
-  const [secs, setSecs] = useState(0);
-  useEffect(() => {
-    if (!phaseEndsAt) { setSecs(0); return; }
-    let id: ReturnType<typeof setInterval>;
-    const tick = () => {
-      const remaining = Math.max(0, (phaseEndsAt - Date.now()) / 1000);
-      setSecs(remaining);
-      if (remaining === 0) clearInterval(id);
-    };
-    tick();
-    id = setInterval(tick, 50);
-    return () => clearInterval(id);
-  }, [phaseEndsAt]);
-  return secs;
-}
-
-const RULES = [
-  { icon: "💬", color: "#7862FF", label: "Phase 1", title: "Answer", body: "Answer the question honestly for yourself." },
-  { icon: "🔮", color: "#4dd9d2", label: "Phase 2", title: "Predict", body: "Guess what the majority of the group answered." },
-  { icon: "⚡", color: "#f6dc53", label: "Score", title: "Double Down", body: "Risk your token to double your points — one use per game!" },
-];
-
-function JumpWord({ word, color, delay = 0 }: { word: string; color: string; delay?: number }) {
-  return (
-    <span className="inline-flex gap-[0.05em]" aria-label={word}>
-      {word.split("").map((ch, i) => (
-        <span key={i} className="inline-block font-black" style={{
-          color,
-          animation: "wordJump 0.5s ease-out forwards",
-          animationDelay: `${delay + i * 60}ms`,
-          opacity: 0,
-        }}>
-          {ch === " " ? "\u00A0" : ch}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function CountdownScreen() {
+function CountdownScreen({ phaseEndsAt }: { phaseEndsAt: number | null }) {
+  const secs = useCountdown(phaseEndsAt);
   return (
     <div className={`fixed inset-0 z-50 flex flex-col items-center justify-center ${t.bgPage} overflow-hidden`}>
       <style>{`
@@ -217,7 +173,9 @@ function CountdownScreen() {
           <p className="text-sm font-bold uppercase tracking-widest text-[#a99dff]">📺 TV Screen</p>
           <p className="text-white text-base leading-snug">Showing intro &amp; 3…2…1 countdown to players</p>
         </div>
-        <p className="text-[#4a6a9a] text-sm">Phase 1 will begin automatically</p>
+        <p className="text-[#4a6a9a] text-sm">
+          {secs > 0 ? `Phase 1 begins automatically in ${Math.ceil(secs)}s` : "Phase 1 will begin automatically"}
+        </p>
       </div>
     </div>
   );
@@ -232,18 +190,13 @@ const DEFAULT_PHASE2_TIME = 30;
 
 function HostGameGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [ready, setReady] = useState(false);
+  const token = useBrowserStorage("local", "consensus_host_token");
 
   useEffect(() => {
-    const token = localStorage.getItem("consensus_host_token") ?? "";
-    if (!token) {
-      router.replace("/register");
-    } else {
-      setReady(true);
-    }
-  }, [router]);
+    if (token === null || token === "") router.replace("/register");
+  }, [token, router]);
 
-  if (!ready) {
+  if (!token) {
     return (
       <main className={`min-h-screen ${t.bgPage} flex items-center justify-center`}>
         <div className={`${t.textMuted} text-lg animate-pulse`}>Loading...</div>
@@ -277,28 +230,31 @@ function HostGameContent() {
     if (typeof window === "undefined") return "game_questions";
     return sessionStorage.getItem(`${roomCode}_mode`) ?? "game_questions";
   });
+  const [comebackBoost] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return sessionStorage.getItem(`${roomCode}_comeback`) !== "0";
+  });
+  const [startError, setStartError] = useState<string | null>(null);
 
-  const roundHistoryRef = useRef<RoundResult[]>([]);
-  const seenRoundsRef = useRef<Set<number>>(new Set());
-  const collectedQuestionsRef = useRef<CollectedQuestion[]>([]);
-  const [collectedCount, setCollectedCount] = useState(0);
+  const [collectedQuestions, setCollectedQuestions] = useState<CollectedQuestion[]>([]);
+  const collectedCount = collectedQuestions.length;
   const [randomizePlayerOrder, setRandomizePlayerOrder] = useState(false);
   const [isDuplicateTab, setIsDuplicateTab] = useState(false);
 
   const { sendMsg, lobbyState, gameState } = useParty(
     roomCode,
-    () => {
+    (send) => {
       const hostName = localStorage.getItem("consensus_host_name") ?? "Host";
       const hostToken = localStorage.getItem("consensus_host_token") ?? "";
       // Always rejoin first — server will restore our connection and send current game state
-      sendMsg({ type: "rejoin", nickname: hostName, hostToken });
+      send({ type: "rejoin", nickname: hostName, hostToken });
       // Only start the game if this session hasn't started it yet (not a page refresh)
       const startedKey = `${roomCode}_started`;
       const alreadyStarted = sessionStorage.getItem(startedKey) === "1";
       if (!startedRef.current && !alreadyStarted) {
         startedRef.current = true;
         sessionStorage.setItem(startedKey, "1");
-        sendMsg({ type: "start_game", numQuestions, phase1Time, phase2Time, mode: gameMode as "game_questions" | "player_questions" });
+        send({ type: "start_game", numQuestions, phase1Time, phase2Time, mode: gameMode as "game_questions" | "player_questions", comebackBoost });
       }
     },
     (msg) => {
@@ -310,29 +266,23 @@ function HostGameContent() {
         router.replace("/register");
         return;
       }
+      if (msg.type === "error") {
+        setStartError(msg.message);
+        return;
+      }
       if (msg.type === "question_received") {
-        collectedQuestionsRef.current = [...collectedQuestionsRef.current, msg.question];
-        setCollectedCount((c) => c + 1);
+        setCollectedQuestions((qs) => [...qs, msg.question]);
       }
     },
   );
 
-  // Accumulate round results as they come in (phase3 has roundResult)
+  // The server sends the full round history once the game ends (survives host refreshes)
+  const endedHistory = gameState?.phase === "ended" ? gameState.history : null;
+  const endedLeaderboard = gameState?.phase === "ended" ? gameState.leaderboard : null;
   useEffect(() => {
-    if (gameState?.phase === "ended") {
-      sessionStorage.setItem(`${roomCode}_summary`, JSON.stringify({
-        rounds: roundHistoryRef.current,
-        leaderboard: gameState.leaderboard,
-      }));
-      return;
-    }
-    if (!gameState?.roundResult) return;
-    const round = gameState.round;
-    if (!seenRoundsRef.current.has(round)) {
-      seenRoundsRef.current.add(round);
-      roundHistoryRef.current = [...roundHistoryRef.current, gameState.roundResult];
-    }
-  }, [gameState?.phase, gameState?.round, gameState?.roundResult, roomCode]);
+    if (!endedHistory || !endedLeaderboard) return;
+    sessionStorage.setItem(`${roomCode}_summary`, JSON.stringify({ rounds: endedHistory, leaderboard: endedLeaderboard }));
+  }, [endedHistory, endedLeaderboard, roomCode]);
 
   const countdown = useCountdown(gameState?.phaseEndsAt ?? null);
 
@@ -374,7 +324,11 @@ function HostGameContent() {
     sessionStorage.removeItem(`${roomCode}_started`);
     sendMsg({ type: "disband_room" });
     localStorage.removeItem(HOST_SESSION_KEY);
-    await fetch(`/api/room/${roomCode}/deactivate`, { method: "POST" }).catch(() => {});
+    await fetch(`/api/room/${roomCode}/deactivate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hostToken: localStorage.getItem("consensus_host_token") ?? "" }),
+    }).catch(() => {});
     router.push("/");
   }
 
@@ -388,6 +342,7 @@ function HostGameContent() {
     lobby: "Lobby",
     question_submission: "Question Collection",
     countdown: "Starting...",
+    final_round: "🏁 Last round coming up…",
     phase1: "Phase 1 — Answer",
     phase2: "Phase 2 — Predict",
     phase3: "Phase 3 — Reveal",
@@ -404,7 +359,7 @@ function HostGameContent() {
 
   return (
     <main className={`min-h-screen ${t.bgPage} text-white px-6 py-8`}>
-      {phase === "countdown" && <CountdownScreen />}
+      {phase === "countdown" && <CountdownScreen phaseEndsAt={gameState?.phaseEndsAt ?? null} />}
       <div className={`mx-auto w-full ${phase === "question_submission" ? "max-w-3xl" : "max-w-2xl"}`}>
         {/* Header */}
         <div className="flex items-center justify-between mb-8">
@@ -430,6 +385,16 @@ function HostGameContent() {
             </button>
           </div>
         </div>
+
+        {startError && (
+          <div className="bg-[#9a3558]/20 border border-[#9a3558]/50 rounded-2xl p-5 mb-4">
+            <p className="text-[#c94f7a] font-bold text-lg mb-1">The game didn&apos;t start</p>
+            <p className={`${t.textMuted} text-sm mb-3`}>{startError}</p>
+            <button onClick={handleEndGame} className={`px-4 py-2 rounded-xl ${t.btnYellow} text-sm`}>
+              Back to lobby
+            </button>
+          </div>
+        )}
 
         {/* Centered heading for question collection */}
         {phase === "question_submission" && (
@@ -462,6 +427,17 @@ function HostGameContent() {
             </div>
           )}
 
+          {(phase === "final_round" || ((phase === "phase1" || phase === "phase2") && gameState?.round === gameState?.totalRounds)) && (
+            <p className={`${t.textYellow} text-sm font-bold mb-3`}>
+              🏁 Last round: points ×{FINAL_ROUND_MULTIPLIER}, Double Down ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER}
+            </p>
+          )}
+          {(phase === "phase1" || phase === "phase2") && (gameState?.underdogs.length ?? 0) > 0 && (
+            <p className="text-[#ffb870] text-sm font-bold mb-3">
+              🔥 Underdog Boost ×{UNDERDOG_MULTIPLIER}: {gameState!.underdogs.join(", ")}
+            </p>
+          )}
+
           {/* Smooth timer bar */}
           {(phase === "phase1" || phase === "phase2") && (gameState?.phaseEndsAt || gameState?.paused) && (
             <div className="flex items-center gap-3">
@@ -486,7 +462,7 @@ function HostGameContent() {
             <HostQuestionForm onSubmit={(q) => sendMsg({ type: "submit_question", text: q.text, questionType: q.questionType, options: q.options, labelLow: q.labelLow, labelHigh: q.labelHigh })} />
 
             <div className="flex flex-col gap-2 mt-4">
-              {collectedQuestionsRef.current.map((q) => (
+              {collectedQuestions.map((q) => (
                 <div key={q.id} className={`flex items-start justify-between gap-3 ${t.bgPage} rounded-xl px-4 py-3`}>
                   <div className="flex-1 min-w-0">
                     <span className={`${t.textMuted} text-xs uppercase tracking-widest`}>{q.type.replace("_", " ")} · {q.submittedBy}</span>
@@ -498,8 +474,7 @@ function HostGameContent() {
                   </div>
                   <button
                     onClick={() => {
-                      collectedQuestionsRef.current = collectedQuestionsRef.current.filter((x) => x.id !== q.id);
-                      setCollectedCount(collectedQuestionsRef.current.length);
+                      setCollectedQuestions((qs) => qs.filter((x) => x.id !== q.id));
                       sendMsg({ type: "delete_question", id: q.id });
                     }}
                     className={`shrink-0 px-3 py-1 rounded-lg text-xs font-semibold text-[#c94f7a] border border-[#9a3558]/30 hover:bg-[#9a3558]/20 active:scale-95 transition-all`}

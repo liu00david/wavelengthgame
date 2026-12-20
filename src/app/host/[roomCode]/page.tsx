@@ -5,6 +5,8 @@ export const dynamic = "force-dynamic";
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useParty } from "@/lib/useParty";
+import { useBrowserStorage } from "@/lib/useBrowserStorage";
+import { UNDERDOG_MULTIPLIER } from "@/lib/scoring";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import type { Player, Prompt, QuestionBank } from "@/lib/types";
 import { BANK_META } from "@/lib/prompts";
@@ -454,6 +456,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
   const [hostPrompts, setHostPrompts] = useState<Prompt[]>([]);
   const [randomizeHostOrder, setRandomizeHostOrder] = useState(false);
   const [questionBank, setQuestionBank] = useState<QuestionBank>("general");
+  const [comebackBoost, setComebackBoost] = useState(() => (typeof window !== "undefined" ? sessionStorage.getItem(`${roomCode}_comeback`) : null) !== "0");
 
   const [isDuplicateTab, setIsDuplicateTab] = useState(false);
 
@@ -470,22 +473,21 @@ function HostContent({ roomCode }: { roomCode: string }) {
 
   const { sendMsg, lobbyState, gameState } = useParty(
     roomCode,
-    () => {
-      console.log("[host] onOpen fired for room", roomCode);
+    (send) => {
       try {
         const saved = localStorage.getItem(HOST_SESSION_KEY);
         if (saved) {
           const session = JSON.parse(saved) as { roomCode: string };
           if (session.roomCode === roomCode) {
-            sendMsg({ type: "rejoin", nickname: hostName, hostToken });
+            send({ type: "rejoin", nickname: hostName, hostToken });
             return;
           }
         }
       } catch { /* ignore */ }
       localStorage.setItem(HOST_SESSION_KEY, JSON.stringify({ roomCode }));
-      sendMsg({ type: "join", nickname: hostName, isHost: true, hostToken });
+      send({ type: "join", nickname: hostName, isHost: true, hostToken });
     },
-    (msg) => {
+    (msg, send) => {
       if (msg.type === "duplicate_tab") {
         setIsDuplicateTab(true);
         return;
@@ -501,7 +503,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
         }
         // Server restarted and lost state — re-join as host
         localStorage.setItem(HOST_SESSION_KEY, JSON.stringify({ roomCode }));
-        sendMsg({ type: "join", nickname: hostName, isHost: true, hostToken });
+        send({ type: "join", nickname: hostName, isHost: true, hostToken });
       }
     },
   );
@@ -537,6 +539,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
     sessionStorage.setItem(`${roomCode}_p1t`, String(phase1Time));
     sessionStorage.setItem(`${roomCode}_p2t`, String(phase2Time));
     sessionStorage.setItem(`${roomCode}_mode`, gameMode);
+    sessionStorage.setItem(`${roomCode}_comeback`, comebackBoost ? "1" : "0");
     sessionStorage.setItem(`${roomCode}_started`, "1");
     sendMsg({ type: "lock" });
     sendMsg({
@@ -545,6 +548,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
       phase1Time,
       phase2Time,
       mode: gameMode,
+      comebackBoost,
       ...(gameMode === "game_questions" ? { questionBank } : {}),
       ...(gameMode === "host_questions" ? {
         hostPrompts: randomizeHostOrder
@@ -774,6 +778,21 @@ function HostContent({ roomCode }: { roomCode: string }) {
                 </div>
               </div>
             )}
+            <div className="flex items-start gap-3">
+              <span className="text-white text-sm font-medium whitespace-nowrap w-24 shrink-0 pt-0.5">Comeback</span>
+              <button
+                role="switch"
+                aria-checked={comebackBoost}
+                aria-label="Underdog Boost"
+                onClick={() => setComebackBoost((v) => !v)}
+                className={`w-10 h-6 rounded-full transition-colors relative shrink-0 ${comebackBoost ? "bg-[#7862FF]" : "bg-[#2a4a8a]"}`}
+              >
+                <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${comebackBoost ? "translate-x-4" : "translate-x-0"}`} />
+              </button>
+              <p className={`${t.textFaint} text-xs leading-snug`}>
+                🔥 <span className="text-white font-semibold">Underdog Boost</span> — in the final rounds, last place earns ×{UNDERDOG_MULTIPLIER} points (bottom two with 6+ players)
+              </p>
+            </div>
           </div>
         </div>
 
@@ -820,24 +839,20 @@ function HostGuard() {
   const roomCode = (params.roomCode as string).toUpperCase();
   const router = useRouter();
 
-  const [status, setStatus] = useState<"checking" | "ok" | "conflict" | "unauthorized" | "not_found">("checking");
+  // No token means this isn't a registered host session
+  const token = useBrowserStorage("local", "consensus_host_token");
+  const [checked, setChecked] = useState<"checking" | "ok" | "conflict" | "not_found">("checking");
+  const status = token === undefined ? "checking" : !token ? "unauthorized" : checked;
+  const setStatus = setChecked;
 
   useEffect(() => {
-    // Check localStorage first — no token means this isn't a registered host session
-    const token = localStorage.getItem("consensus_host_token") ?? "";
+    if (!token) return;
     const savedRoom = (() => {
       try {
         const s = localStorage.getItem(HOST_SESSION_KEY);
         return s ? (JSON.parse(s) as { roomCode: string }).roomCode : null;
       } catch { return null; }
     })();
-
-    // Token must exist and either belong to this room (saved session) or be a fresh registration
-    // A fresh registration always comes from /register which sets HOST_SESSION_KEY immediately after
-    if (!token) {
-      setStatus("unauthorized");
-      return;
-    }
 
     // Check both Supabase (active flag) and PartyKit (in-memory host presence)
     fetch(`/api/room/${roomCode}`)
@@ -861,7 +876,7 @@ function HostGuard() {
         setStatus("ok");
       })
       .catch(() => setStatus("ok"));
-  }, [roomCode]);
+  }, [roomCode, token, setStatus]);
 
   if (status === "checking") {
     return (

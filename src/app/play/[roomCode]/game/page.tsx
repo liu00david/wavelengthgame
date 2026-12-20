@@ -3,25 +3,34 @@
 import { useCallback, useEffect, useRef, useState, Suspense } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useParty } from "@/lib/useParty";
+import { useCountdown } from "@/lib/useCountdown";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useAudio } from "@/lib/useAudio";
-import type { GameState } from "@/lib/types";
+import { DOUBLE_DOWN_THRESHOLD, FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER, roundMultiplier } from "@/lib/scoring";
+import { countdownDigit } from "@/lib/timing";
+import { podiumLayout } from "@/lib/podium";
+import type { GameState, PlayerScore } from "@/lib/types";
 
-function useCountdown(phaseEndsAt: number | null): number {
-  const [secs, setSecs] = useState(0);
-  useEffect(() => {
-    if (!phaseEndsAt) { setSecs(0); return; }
-    let id: ReturnType<typeof setInterval>;
-    const tick = () => {
-      const remaining = Math.max(0, (phaseEndsAt - Date.now()) / 1000);
-      setSecs(remaining);
-      if (remaining === 0) clearInterval(id);
-    };
-    tick();
-    id = setInterval(tick, 50);
-    return () => clearInterval(id);
-  }, [phaseEndsAt]);
-  return secs;
+// ---- Last-round banner (final question: double points) ----
+function FinalRoundBanner({ canDoubleDown }: { canDoubleDown: boolean }) {
+  return (
+    <div className="mx-5 mt-4 rounded-2xl border-2 border-[#f6dc53]/60 bg-[#f6dc53]/10 px-4 py-3 text-center">
+      <p className="text-[#f6dc53] text-lg font-black">🏁 Last round: double points</p>
+      {canDoubleDown && (
+        <p className="text-[#f6dc53]/80 text-sm mt-0.5">Your Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round</p>
+      )}
+    </div>
+  );
+}
+
+// ---- Underdog Boost banner (shown only to the boosted player) ----
+function UnderdogBanner() {
+  return (
+    <div className="mx-5 mt-4 rounded-2xl border-2 border-[#ff9f43]/60 bg-[#ff9f43]/15 px-4 py-3 text-center">
+      <p className="text-[#ffb870] text-lg font-black">🔥 Underdog Boost: ×{UNDERDOG_MULTIPLIER} points this round</p>
+      <p className="text-[#ffd9b0] text-sm mt-0.5">You&apos;re in last place, so every point counts extra. Go get &apos;em!</p>
+    </div>
+  );
 }
 
 function TimerBar({ secs, total, color = "bg-[#7862FF]" }: { secs: number; total: number; color?: string }) {
@@ -190,7 +199,7 @@ function MultipleChoicePrediction({ options, onSubmit, disabled }: { options: st
 }
 
 // ---- Double Down Toggle ----
-function DoubleDownToggle({ active, onToggle, disabled }: { active: boolean; onToggle: () => void; disabled: boolean }) {
+function DoubleDownToggle({ active, onToggle, disabled, finalRound }: { active: boolean; onToggle: () => void; disabled: boolean; finalRound: boolean }) {
   return (
     <button onClick={onToggle} disabled={disabled}
       className={`w-full py-4 rounded-2xl font-black text-xl transition-all active:scale-95 shadow border-2 ${
@@ -199,12 +208,16 @@ function DoubleDownToggle({ active, onToggle, disabled }: { active: boolean; onT
       {active ? (
         <>
           Double Down On!
-          <p className="text-[#f6dc53]/70 text-sm font-semibold mt-0.5">Get x2 points if correct</p>
+          <p className="text-[#f6dc53]/70 text-sm font-semibold mt-0.5">
+            {DOUBLE_DOWN_THRESHOLD}+ pts pays ×{finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2} · anything less scores 0
+          </p>
         </>
       ) : (
         <>
           Enable Double Down?
-          <p className={`text-sm font-semibold mt-0.5 ${disabled ? "" : "text-[#7a96c8]/70"}`}>One Time Use</p>
+          <p className={`text-sm font-semibold mt-0.5 ${disabled ? "" : "text-[#7a96c8]/70"}`}>
+            {finalRound ? `One time use · ×${FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round` : "One Time Use"}
+          </p>
         </>
       )}
     </button>
@@ -354,20 +367,20 @@ function Phase2View({ game, nickname, onSubmit, submitted, onTick }: {
       {prompt.type === "binary" && (
         <div className="flex flex-col gap-4 items-center">
           <BinaryPrediction N={game.phase1AnsweredCount || game.N} onSubmit={(v) => handleSubmit(v)} disabled={submitted} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
         </div>
       )}
       {prompt.type === "multiple_choice" && (
         <div className="flex flex-col gap-4 items-center">
           <MultipleChoicePrediction options={prompt.options!} onSubmit={(v) => handleSubmit(v)} disabled={submitted} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
         </div>
       )}
       {prompt.type === "scale" && (
         <div className="flex flex-col gap-4 items-center">
           <ScaleInput onSubmit={(v) => handleSubmit(v)} disabled={submitted} step={0.1} min={1} max={10}
             labelLow={prompt.labelLow} labelHigh={prompt.labelHigh} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
         </div>
       )}
     </div>
@@ -383,11 +396,12 @@ function Phase3View({ game, nickname }: { game: GameState; nickname: string }) {
   const myScore = result.scores[nickname] ?? 0;
   const myPrediction = result.phase2Predictions[nickname];
   const doubled = result.phase2Wagers[nickname] ?? false;
+  const boosted = (result.underdogs ?? []).includes(nickname);
+  const finalRound = result.finalRound ?? false;
   const prompt = result.prompt;
 
-  let baseScore = myScore;
-  if (doubled && myScore > 0) baseScore = myScore / 2;
-  if (doubled && myScore === 0) baseScore = 0;
+  // Undo the multipliers to grade the prediction itself
+  const baseScore = myScore / roundMultiplier({ doubled, finalRound, underdog: boosted });
 
   const perfect = isPerfect(myPrediction, result.actualResult, prompt.type);
   const tier = perfect ? "PERFECT" : tierLabel(baseScore > 0 ? baseScore : myScore);
@@ -410,8 +424,20 @@ function Phase3View({ game, nickname }: { game: GameState; nickname: string }) {
       {doubled && (
         <div className={`px-4 py-3 rounded-xl w-full ${myScore > 0 ? "bg-[#f6dc53]/20 border border-[#f6dc53]/30" : "bg-[#9a3558]/20 border border-[#9a3558]/30"}`}>
           {myScore > 0
-            ? <p className={`${t.textYellow} font-bold text-lg`}>Double Down PAID OFF! 2× points</p>
-            : <p className={`${t.textRed} font-bold text-lg`}>Double Down FAILED — 0 points</p>}
+            ? <p className={`${t.textYellow} font-bold text-lg`}>Double Down PAID OFF! {finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2}× points</p>
+            : <p className={`${t.textRed} font-bold text-lg`}>Double Down missed ({DOUBLE_DOWN_THRESHOLD}+ needed) — 0 points</p>}
+        </div>
+      )}
+
+      {finalRound && !doubled && myScore > 0 && (
+        <div className="px-4 py-3 rounded-xl w-full bg-[#f6dc53]/15 border border-[#f6dc53]/30">
+          <p className={`${t.textYellow} font-bold text-lg`}>🏁 Last round: ×{FINAL_ROUND_MULTIPLIER} points</p>
+        </div>
+      )}
+
+      {boosted && myScore > 0 && (
+        <div className="px-4 py-3 rounded-xl w-full bg-[#ff9f43]/15 border border-[#ff9f43]/40">
+          <p className="text-[#ffb870] font-bold text-lg">🔥 Underdog Boost ×{UNDERDOG_MULTIPLIER} applied</p>
         </div>
       )}
 
@@ -424,14 +450,14 @@ function Phase3View({ game, nickname }: { game: GameState; nickname: string }) {
             </p>
           ) : myRank === 1 ? (
             <>
-              <p className={`${t.textYellow} font-bold text-xl`}>🏆 You're in 1st place!</p>
+              <p className={`${t.textYellow} font-bold text-xl`}>🏆 You&apos;re in 1st place!</p>
               <p className={`${t.textMuted} text-base mt-2`}>
                 Total: <span className={`${t.textYellow} font-black text-xl`}>{myEntry.total}</span> pts
               </p>
             </>
           ) : (
             <>
-              <p className="text-white font-bold text-xl">You're in {ordinal(myRank)} place</p>
+              <p className="text-white font-bold text-xl">You&apos;re in {ordinal(myRank)} place</p>
               {personAhead && pointsBehind > 0 && (
                 <p className={`${t.textMuted} text-base mt-1`}>
                   {pointsBehind} pts behind <span className="text-white font-semibold">{personAhead.nickname}</span>
@@ -504,7 +530,7 @@ function LeaderboardView({ game, nickname }: { game: GameState; nickname: string
             <p className={`${t.textYellow} font-black text-2xl`}>{myEntry.total}</p>
           </div>
           {myRank === 1 ? (
-            <p className={`${t.textYellow} text-base font-semibold mt-2`}>🏆 You're in the lead!</p>
+            <p className={`${t.textYellow} text-base font-semibold mt-2`}>🏆 You&apos;re in the lead!</p>
           ) : personAhead && pointsBehind > 0 ? (
             <p className={`${t.textMuted} text-base mt-2`}>
               {pointsBehind} pts behind <span className="text-white font-semibold">{personAhead.nickname}</span>
@@ -538,45 +564,34 @@ const RANK_STYLE: Record<number, { color: string; label: string; emoji: string; 
   3: { color: "text-[#cd853f]",   label: "3rd", emoji: "🥉", height: "h-20", bg: "bg-[#cd853f]/10 border border-[#cd853f]/20" },
 };
 
+function PodiumSlot({ p, nickname }: { p: PlayerScore; nickname: string }) {
+  const style = RANK_STYLE[p.rank ?? 1];
+  const isMe = p.nickname === nickname;
+  return (
+    <div className="flex flex-col items-center gap-1 w-full">
+      <div className={`${resolveAvatarColor(p.nickname, p.emoji)} w-12 h-12 rounded-full flex items-center justify-center text-2xl shadow-lg flex-shrink-0 ${isMe ? "ring-2 ring-white scale-110" : ""}`}>
+        {resolveEmoji(p.nickname, p.emoji)}
+      </div>
+      {isMe ? (
+        <p className="text-white font-black text-base text-center w-full px-1">Me</p>
+      ) : (
+        <p className="text-white text-xs text-center truncate w-full px-1">{p.nickname}</p>
+      )}
+      <p className={`${style.color} text-sm`}>{p.total} pts</p>
+      <div className={`w-full ${style.height} rounded-t-xl flex flex-col items-center justify-start pt-2 gap-0.5 ${style.bg}`}>
+        <span className="text-lg">{style.emoji}</span>
+        <span className={`${style.color} text-xs`}>{style.label}</span>
+      </div>
+    </div>
+  );
+}
+
 // ---- Ended view ----
 function EndedView({ game, nickname }: { game: GameState; nickname: string }) {
   const lb = game.leaderboard;
 
-  // Players with rank 1–3 go on the podium; rest go in the list
-  const podiumPlayers = lb.filter((p) => (p.rank ?? 99) <= 3);
-  const restPlayers = lb.filter((p) => (p.rank ?? 99) > 3);
-
-  // Podium: rank-1 center, rank-2 split left/right, rank-3 on the outside
-  const rank1 = podiumPlayers.filter((p) => p.rank === 1);
-  const rank2 = podiumPlayers.filter((p) => p.rank === 2);
-  const rank3 = podiumPlayers.filter((p) => p.rank === 3);
-
-  const tiedFirst = rank1.length >= 2;
-  const leftSlot = tiedFirst ? rank1[0] : (rank2[0] ?? null);
-  const centerSlot = tiedFirst ? rank1[1] : (rank1[0] ?? null);
-  const rightSlot = tiedFirst ? (rank1[2] ?? rank2[0] ?? null) : (rank2[1] ?? rank3[0] ?? null);
-
-  function PodiumSlot({ p }: { p: typeof rank1[0] }) {
-    const style = RANK_STYLE[p.rank ?? 1];
-    const isMe = p.nickname === nickname;
-    return (
-      <div className="flex flex-col items-center gap-1 w-full">
-        <div className={`${resolveAvatarColor(p.nickname, p.emoji)} w-12 h-12 rounded-full flex items-center justify-center text-2xl shadow-lg flex-shrink-0 ${isMe ? "ring-2 ring-white scale-110" : ""}`}>
-          {resolveEmoji(p.nickname, p.emoji)}
-        </div>
-        {isMe ? (
-          <p className="text-white font-black text-base text-center w-full px-1">Me</p>
-        ) : (
-          <p className="text-white text-xs text-center truncate w-full px-1">{p.nickname}</p>
-        )}
-        <p className={`${style.color} text-sm`}>{p.total} pts</p>
-        <div className={`w-full ${style.height} rounded-t-xl flex flex-col items-center justify-start pt-2 gap-0.5 ${style.bg}`}>
-          <span className="text-lg">{style.emoji}</span>
-          <span className={`${style.color} text-xs`}>{style.label}</span>
-        </div>
-      </div>
-    );
-  }
+  // Top three on the podium, everyone else in the list below
+  const { left: leftSlot, center: centerSlot, right: rightSlot, rest: restPlayers } = podiumLayout(lb);
 
   return (
     <div className="flex flex-col gap-6 px-5 py-8">
@@ -587,13 +602,13 @@ function EndedView({ game, nickname }: { game: GameState; nickname: string }) {
       {/* Podium */}
       <div className="flex items-end justify-center gap-2 mt-2">
         <div className="flex-1 min-w-0">
-          {leftSlot && <PodiumSlot p={leftSlot} />}
+          {leftSlot && <PodiumSlot p={leftSlot} nickname={nickname} />}
         </div>
         <div className="flex-1 min-w-0">
-          {centerSlot && <PodiumSlot p={centerSlot} />}
+          {centerSlot && <PodiumSlot p={centerSlot} nickname={nickname} />}
         </div>
         <div className="flex-1 min-w-0">
-          {rightSlot && <PodiumSlot p={rightSlot} />}
+          {rightSlot && <PodiumSlot p={rightSlot} nickname={nickname} />}
         </div>
       </div>
 
@@ -623,7 +638,19 @@ function EndedView({ game, nickname }: { game: GameState; nickname: string }) {
 }
 
 // ---- Question Submission View ----
-function PlayerCountdownScreen() {
+function PlayerCountdownScreen({ phaseEndsAt }: { phaseEndsAt: number | null }) {
+  // 3‑2‑1 in step with the TV (both run on the server's countdown)
+  const digit = countdownDigit(useCountdown(phaseEndsAt) * 1000);
+  if (digit) {
+    return (
+      <div className="flex flex-col items-center justify-center py-16 min-h-[70vh]">
+        <span key={digit} className="font-black leading-none text-[10rem]"
+          style={{ color: digit === 3 ? "#7862FF" : digit === 2 ? "#4dd9d2" : "#f6dc53" }}>
+          {digit}
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center justify-center py-16 text-center px-6 gap-6 min-h-[70vh]">
       <style>{`
@@ -905,7 +932,6 @@ function PlayGameContent() {
 
   const [phase1Submitted, setPhase1Submitted] = useState(false);
   const [phase2Submitted, setPhase2Submitted] = useState(false);
-  const lastRoundRef = useRef<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [kicked, setKicked] = useState(false);
   const [notification, setNotification] = useState<string | null>(null);
@@ -913,11 +939,12 @@ function PlayGameContent() {
   const removedByHostRef = useRef(false);
   const [showGameOverIntro, setShowGameOverIntro] = useState(false);
   const [endedVisible, setEndedVisible] = useState(false);
-  const prevPhaseRef = useRef<string | null>(null);
+  const [prevPhase, setPrevPhase] = useState<string | null>(null);
+  const [trackedRound, setTrackedRound] = useState<number | null>(null);
 
   const { sendMsg, gameState, lobbyState } = useParty(
     roomCode,
-    () => { if (nickname) sendMsg({ type: "rejoin", nickname }); },
+    (send) => { if (nickname) send({ type: "rejoin", nickname }); },
     (msg) => {
       if (msg.type === "kicked") {
         removedByHostRef.current = true;
@@ -958,28 +985,26 @@ function PlayGameContent() {
 
   const phase = gameState?.phase ?? "lobby";
 
-  // Game-over intro animation
-  useEffect(() => {
-    const prev = prevPhaseRef.current;
-    const curr = gameState?.phase ?? null;
-    if (curr === "ended") {
-      if (prev === null) {
+  // Game-over intro animation (state updates during render: React's "previous value" pattern)
+  const currPhase = gameState?.phase ?? null;
+  if (currPhase !== prevPhase) {
+    setPrevPhase(currPhase);
+    if (currPhase === "ended") {
+      if (prevPhase === null) {
         setEndedVisible(true); // already ended on load (e.g. refresh)
-      } else if (prev !== "ended") {
+      } else {
         setShowGameOverIntro(true);
         setEndedVisible(false);
       }
     }
-    prevPhaseRef.current = curr;
-  }, [gameState?.phase]);
+  }
 
-  useEffect(() => {
-    if (gameState && gameState.round !== lastRoundRef.current) {
-      lastRoundRef.current = gameState.round;
-      setPhase1Submitted(false);
-      setPhase2Submitted(false);
-    }
-  }, [gameState?.round]);
+  // New round: clear the optimistic "submitted" flags
+  if (gameState && gameState.round !== trackedRound) {
+    setTrackedRound(gameState.round);
+    setPhase1Submitted(false);
+    setPhase2Submitted(false);
+  }
 
   useEffect(() => {
     if (lobbyState && !lobbyState.locked && phase === "lobby") {
@@ -1059,6 +1084,15 @@ function PlayGameContent() {
   const answeredCount = gameState?.answeredCount ?? 0;
   const N = gameState?.N ?? 0;
   const myTotal = gameState.leaderboard.find((p) => p.nickname === nickname)?.total ?? 0;
+  // Trust the server over local state, so a reloaded phone isn't locked out of a round it played
+  // Phase 1: show "submitted" right away (optimistic). Phase 2: only the server knows whether the
+  // answer made it in time, so a late tap shows "You missed this round" instead of a dead form.
+  const answeredPhase1 = phase === "phase1"
+    ? phase1Submitted || gameState.answeredNicknames.includes(nickname)
+    : gameState.phase1AnsweredNicknames.includes(nickname);
+  const answeredPhase2 = phase2Submitted || (phase === "phase2" && gameState.answeredNicknames.includes(nickname));
+  const isUnderdog = (phase === "phase1" || phase === "phase2") && (gameState.underdogs ?? []).includes(nickname);
+  const isFinalQuestion = (phase === "phase1" || phase === "phase2") && gameState.round === gameState.totalRounds;
   const myLobbyEmoji = lobbyState?.players.find((p) => p.nickname === nickname)?.emoji;
 
   const phaseBg = phase === "phase1" ? t.bgPhase1 : phase === "phase2" ? t.bgPhase2 : t.bgPage;
@@ -1094,6 +1128,8 @@ function PlayGameContent() {
 
       {/* Content — mobile-width constrained */}
       <div className="pb-8 max-w-md mx-auto w-full">
+        {isFinalQuestion && <FinalRoundBanner canDoubleDown={!gameState.doubleDownUsed.includes(nickname)} />}
+        {isUnderdog && <UnderdogBanner />}
         {phase === "question_submission" && (
           <QuestionSubmissionView
             onSubmit={(q) => sendMsg({ type: "submit_question", text: q.text, questionType: q.questionType, options: q.options, labelLow: q.labelLow, labelHigh: q.labelHigh })}
@@ -1101,11 +1137,11 @@ function PlayGameContent() {
           />
         )}
         {phase === "phase1" && (
-          <Phase1View game={gameState} nickname={nickname} onSubmit={handleAnswerSubmit} submitted={phase1Submitted} onTick={onTick} />
+          <Phase1View game={gameState} nickname={nickname} onSubmit={handleAnswerSubmit} submitted={answeredPhase1} onTick={onTick} />
         )}
         {phase === "phase2" && (
-          phase1Submitted
-            ? <Phase2View game={gameState} nickname={nickname} onSubmit={handlePredictionSubmit} submitted={phase2Submitted} onTick={onTick} />
+          answeredPhase1
+            ? <Phase2View game={gameState} nickname={nickname} onSubmit={handlePredictionSubmit} submitted={answeredPhase2} onTick={onTick} />
             : (
               <div className="flex flex-col items-center justify-center flex-1 gap-4 text-center px-6 py-16">
                 <div className="w-20 h-20 bg-[#9a3558]/30 rounded-full flex items-center justify-center text-4xl">⏱</div>
@@ -1126,13 +1162,23 @@ function PlayGameContent() {
             <p className={`${t.textYellow} text-3xl font-black animate-pulse`}>Waiting to start...</p>
           </div>
         )}
-        {phase === "countdown" && <PlayerCountdownScreen />}
+        {phase === "countdown" && <PlayerCountdownScreen phaseEndsAt={gameState.phaseEndsAt} />}
+        {phase === "final_round" && (
+          <div className="flex flex-col items-center justify-center py-16 text-center px-6 gap-4 min-h-[70vh]">
+            <span className="text-7xl">🏁</span>
+            <p className="text-5xl font-black text-white leading-tight">Last round!</p>
+            <p className={`${t.textYellow} text-3xl font-black`}>Worth double points</p>
+            {!gameState.doubleDownUsed.includes(nickname) && (
+              <p className="text-[#f6dc53]/80 text-lg mt-2">⚡ You still have your Double Down: it pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round</p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Answered count badge */}
       {(phase === "phase1" || phase === "phase2") && (
         <div className={`fixed bottom-6 left-6 ${t.bgSurface}/80 backdrop-blur text-white px-4 py-2 rounded-full text-base font-semibold z-20 border ${t.borderSurface}`}>
-          {answeredCount} / {N} answered
+          {answeredCount} / {phase === "phase2" ? (gameState.phase1AnsweredCount || N) : N} answered
         </div>
       )}
 

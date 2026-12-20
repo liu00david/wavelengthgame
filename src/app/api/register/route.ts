@@ -1,35 +1,50 @@
+import { randomBytes, randomInt } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { devRoomsAllowed, supabase } from "@/lib/supabase";
+
+const ROOM_CODE_CHARS = "BCDFGHJKLMNPQRSTVWXYZ";
+const MAX_NAME = 40;
 
 function generateRoomCode(): string {
-  const chars = "BCDFGHJKLMNPQRSTVWXYZ";
   let code = "";
-  for (let i = 0; i < 4; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
+  for (let i = 0; i < 4; i++) code += ROOM_CODE_CHARS[randomInt(ROOM_CODE_CHARS.length)];
   return code;
 }
 
 function generateHostToken(): string {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let token = "";
-  for (let i = 0; i < 32; i++) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return token;
+  return randomBytes(24).toString("base64url"); // 32 chars, cryptographically random
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json() as { firstName: string; lastName: string; token?: string };
-  const { firstName, lastName, token } = body;
+  let body: { firstName?: unknown; lastName?: unknown; token?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  const firstName = typeof body.firstName === "string" ? body.firstName.trim() : "";
+  const lastName = typeof body.lastName === "string" ? body.lastName.trim() : "";
+  const token = typeof body.token === "string" ? body.token.trim().slice(0, 100) : "";
 
-  if (!firstName?.trim() || !lastName?.trim()) {
+  if (!firstName || !lastName) {
     return NextResponse.json({ error: "First and last name are required." }, { status: 400 });
+  }
+  if (firstName.length > MAX_NAME || lastName.length > MAX_NAME) {
+    return NextResponse.json({ error: `Names can be at most ${MAX_NAME} characters.` }, { status: 400 });
+  }
+
+  const hostToken = generateHostToken();
+
+  if (!supabase) {
+    if (!devRoomsAllowed) {
+      return NextResponse.json({ error: "Server is not configured." }, { status: 500 });
+    }
+    // Local development without a database: nothing to record
+    return NextResponse.json({ roomCode: generateRoomCode(), hostToken });
   }
 
   // Sweep rooms older than 1 day — abandoned sessions where the host never disconnected
-  // cleanly (no explicit disband, no PartyKit timeout). Time-based only; does not check
-  // for active players.
+  // cleanly (no explicit disband, no party-server timeout). Time-based only.
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   await supabase
     .from("hosts")
@@ -46,17 +61,15 @@ export async function POST(req: NextRequest) {
       .eq("room_code", roomCode)
       .eq("active", true)
       .limit(1)
-      .single();
+      .maybeSingle();
     if (!data) break;
     roomCode = generateRoomCode();
   }
 
-  const hostToken = generateHostToken();
-
   const { error } = await supabase.from("hosts").insert({
-    first_name: firstName.trim(),
-    last_name: lastName.trim(),
-    token: token?.trim() || null,
+    first_name: firstName,
+    last_name: lastName,
+    token: token || null,
     host_token: hostToken,
     room_code: roomCode,
     active: true,

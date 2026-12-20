@@ -39,7 +39,7 @@ A 3-slide rules animation plays on all screens before the first round:
 
 1. **Phase 1 — Answer** · Answer the question honestly for yourself
 2. **Phase 2 — Predict** · Guess what the majority of the group answered
-3. **Double Down** · One chance per game — bet on your prediction for ×2 points (or 0 if wrong)
+3. **Double Down** · One chance per game — score 750+ for ×2 points, anything less scores 0
 
 Followed by a 3–2–1 countdown. The game then starts automatically.
 
@@ -70,9 +70,9 @@ Players who answered Phase 1 now predict the group's collective result. Players 
 | **Scale 1–10** | What was the group's average answer? (0.1 increments) |
 
 **Double Down** — before submitting, players can toggle Double Down once per game:
-- Correct prediction → **2× points**
-- Wrong prediction → **0 points**
-- Once used, it's gone for the rest of the game
+- Base score of **750 or more** → **2× points**
+- Anything less → **0 points**
+- Once used, it's gone for the rest of the game (even if the round is skipped after you lock it in)
 
 The lightning bolt ⚡ appears next to their name on the leaderboard if they used it.
 
@@ -123,7 +123,27 @@ Off by 2.0 from the average = 0 points.
 `max(0, round(1125 − 500 × winner_votes / N))`
 A unanimous answer scores 625. A minority winner scores ~1000.
 
-**Double Down** multiplies your base score by 2× if correct, or gives 0 if wrong.
+**Double Down** (`DOUBLE_DOWN_THRESHOLD = 750`): a base score of 750+ is doubled; below 750 scores 0.
+750 means "close": within 12.5% of N on Yes/No, within 1.0 of the average on Scale, or a correct
+Multiple Choice pick that wasn't near-unanimous (≥ 750 needs the winner to have ≤ 75% of votes).
+
+**Last round** (every game, any length): before the final question the server runs a 5 s
+`final_round` phase ("LAST ROUND — worth double points" on the TV, phones and host). That question
+scores ×2 (`FINAL_ROUND_MULTIPLIER`); a successful Double Down on it pays ×3 in total
+(`FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER`, not ×2 × ×2), and a missed one still scores 0. The Underdog
+Boost stacks on top (×1.5), so an underdog's final-round Double Down can pay ×4.5.
+Recorded as `RoundResult.finalRound`.
+
+**Underdog Boost** (on by default; host toggle "Comeback" in the lobby):
+- The final `clamp(ceil(totalRounds / 4), 2, 4)` rounds are *comeback rounds* (never round 1).
+  5 rounds → rounds 4–5; 10 → 8–10; 25 → 22–25.
+- At the start of each comeback round the server picks the underdogs from the current standings:
+  last place, or the bottom two with 6+ players. Everyone tied at the cutoff qualifies; nobody
+  tied with the leader does. Needs 3+ players.
+- Underdogs earn **×1.5** on that round's score, applied after Double Down (so a hit is ×3).
+- Phones show the underdog a banner; the TV calls them out in Phase 1/2, marks their row 🔥 on the
+  leaderboard and previews next round's underdogs. Shown in `GameState.underdogs` and
+  `RoundResult.underdogs`. Logic: `src/lib/scoring.ts` (`pickUnderdogs`, `comebackFromRound`).
 
 ---
 

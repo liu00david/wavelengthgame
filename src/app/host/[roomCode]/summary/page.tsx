@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
+import { useBrowserStorage } from "@/lib/useBrowserStorage";
+import { FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER } from "@/lib/scoring";
 import type { RoundResult, PlayerScore } from "@/lib/types";
 
 type SummaryData = {
@@ -40,15 +42,12 @@ export default function HostSummaryPage() {
   const params = useParams();
   const roomCode = (params.roomCode as string).toUpperCase();
   const router = useRouter();
-  const [data, setData] = useState<SummaryData | null>(null);
+  const raw = useBrowserStorage("session", `${roomCode}_summary`);
+  const data = useMemo<SummaryData | null>(() => {
+    if (!raw) return null;
+    try { return JSON.parse(raw) as SummaryData; } catch { return null; }
+  }, [raw]);
   const [expandedRound, setExpandedRound] = useState<number | null>(null);
-
-  useEffect(() => {
-    const raw = sessionStorage.getItem(`${roomCode}_summary`);
-    if (raw) {
-      try { setData(JSON.parse(raw)); } catch { /* ignore */ }
-    }
-  }, [roomCode]);
 
   if (!data) {
     return (
@@ -117,6 +116,7 @@ export default function HostSummaryPage() {
                   <div className="flex-1 min-w-0">
                     <p className={`${typeColor(round.prompt.type)} text-xs font-bold uppercase tracking-widest mb-0.5`}>
                       {typeLabel(round.prompt.type)}
+                      {round.finalRound && <span className={`${t.textYellow} ml-2`}>🏁 Last round ×{FINAL_ROUND_MULTIPLIER}</span>}
                     </p>
                     <p className="text-white font-semibold text-base leading-snug truncate">{round.prompt.text}</p>
                     <p className={`${t.textFaint} text-sm mt-1`}>
@@ -137,6 +137,7 @@ export default function HostSummaryPage() {
                         const pred = round.phase2Predictions[p.nickname];
                         const wager = round.phase2Wagers[p.nickname];
                         const pts = round.scores[p.nickname] ?? 0;
+                        const boosted = (round.underdogs ?? []).includes(p.nickname);
                         const didAnswer = ans !== undefined;
                         const didPredict = pred !== undefined;
                         return (
@@ -155,7 +156,12 @@ export default function HostSummaryPage() {
                             {didPredict && (
                               <span className={`${t.textMuted} text-xs ml-2`}>
                                 predicted <span className="text-white font-semibold">{String(pred)}</span>
-                                {wager && <span className={`${t.textYellow} font-bold ml-1`}>⚡2×</span>}
+                                {wager && (
+                                  <span className={`${pts > 0 ? t.textYellow : "text-[#c94f7a]"} font-bold ml-1`}>
+                                    ⚡{pts > 0 ? `${round.finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2}×` : "missed"}
+                                  </span>
+                                )}
+                                {boosted && <span className="text-[#ffb870] font-bold ml-1">🔥{UNDERDOG_MULTIPLIER}×</span>}
                               </span>
                             )}
                             <span className={`font-black text-sm ml-2 w-14 text-right ${pts > 0 ? t.textTeal : t.textFaint}`}>

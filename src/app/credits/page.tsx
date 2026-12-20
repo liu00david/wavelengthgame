@@ -25,7 +25,7 @@ export default function CreditsPage() {
           {/* Feedback */}
           <div className={`${t.bgSurface} border ${t.borderSurface} rounded-2xl p-6`}>
             <p className={`${t.textMuted} text-sm leading-relaxed`}>
-              Thanks for playing! If you have any feedback, feature requests, or found a bug, I'd really appreciate hearing from you —{" "}
+              Thanks for playing! If you have any feedback, feature requests, or found a bug, I&apos;d really appreciate hearing from you —{" "}
               <a
                 href="mailto:contactdavidliu@gmail.com"
                 className={`${t.textCyan} hover:text-white transition-colors underline underline-offset-4`}

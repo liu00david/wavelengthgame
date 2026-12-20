@@ -5,25 +5,87 @@ export const dynamic = "force-dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { useParty } from "@/lib/useParty";
+import { useCountdown } from "@/lib/useCountdown";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useAudio } from "@/lib/useAudio";
-import type { GameState } from "@/lib/types";
+import { DOUBLE_DOWN_THRESHOLD, FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER, pickUnderdogs } from "@/lib/scoring";
+import { podiumLayout } from "@/lib/podium";
+import { COUNTDOWN_MS, FINAL_INTRO_MS, introStepAt, type IntroStep } from "@/lib/timing";
+import type { GameState, PlayerScore } from "@/lib/types";
 
-function useCountdown(phaseEndsAt: number | null): number {
-  const [secs, setSecs] = useState(0);
+function joinNames(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
+}
+
+/** "Last round — double points" announcement before the final question. */
+function FinalRoundIntro({ game, onStart }: { game: GameState; onStart?: () => void }) {
+  const secsLeft = useCountdown(game.phaseEndsAt);
+  const pct = Math.min(100, Math.max(0, 100 - (secsLeft * 1000 / FINAL_INTRO_MS) * 100));
+  // Sound once, when the announcement starts (not when the TV joins it late)
+  const [live] = useState(() => secsLeft * 1000 > FINAL_INTRO_MS - 600);
+  const playedRef = useRef(false);
   useEffect(() => {
-    if (!phaseEndsAt) { setSecs(0); return; }
-    let id: ReturnType<typeof setInterval>;
-    const tick = () => {
-      const remaining = Math.max(0, (phaseEndsAt - Date.now()) / 1000);
-      setSecs(remaining);
-      if (remaining === 0) clearInterval(id);
-    };
-    tick();
-    id = setInterval(tick, 50);
-    return () => clearInterval(id);
-  }, [phaseEndsAt]);
-  return secs;
+    if (!live || playedRef.current) return;
+    playedRef.current = true;
+    onStart?.();
+  }, [live, onStart]);
+
+  return (
+    <div className="flex flex-col flex-1 items-center justify-center gap-6 px-16 text-center">
+      {/* JumpWord's letters start invisible and rely on this animation */}
+      <style>{`
+        @keyframes wordJump {
+          0%   { transform: translateY(20px) scale(0.8); opacity: 0; }
+          60%  { transform: translateY(-8px) scale(1.15); opacity: 1; }
+          80%  { transform: translateY(3px) scale(0.97); opacity: 1; }
+          100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+      `}</style>
+      <p className="text-[#ffb870] text-2xl font-bold uppercase tracking-[0.3em]">
+        Round {game.round} of {game.totalRounds}
+      </p>
+      <h2 className="text-8xl font-black leading-none">
+        <JumpWord word="LAST ROUND" color="white" delay={100} />
+      </h2>
+      <p className={`${t.textYellow} text-5xl font-black`}>Worth double points</p>
+      <div className="flex flex-wrap justify-center gap-4 mt-2">
+        <span className="rounded-full border-2 border-[#f6dc53]/50 bg-[#f6dc53]/10 px-6 py-2 text-2xl font-bold text-white">
+          🏁 Every point ×{FINAL_ROUND_MULTIPLIER}
+        </span>
+        <span className="rounded-full border-2 border-[#f6dc53]/50 bg-[#f6dc53]/10 px-6 py-2 text-2xl font-bold text-white">
+          ⚡ Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} ({DOUBLE_DOWN_THRESHOLD}+ pts)
+        </span>
+      </div>
+      <div className="w-[28rem] h-2 rounded-full bg-white/10 overflow-hidden mt-6">
+        <div className="h-full bg-[#f6dc53]" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** TV chip during the final question. */
+function FinalRoundCallout({ game }: { game: GameState }) {
+  if (game.round < game.totalRounds) return null;
+  return (
+    <div className="rounded-2xl border-2 border-[#f6dc53]/60 bg-[#f6dc53]/10 px-6 py-2">
+      <p className={`${t.textYellow} text-2xl font-black`}>
+        🏁 Last round: double points · ⚡ Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER}
+      </p>
+    </div>
+  );
+}
+
+/** TV callout while the Underdog Boost is live this round. */
+function UnderdogCallout({ game }: { game: GameState }) {
+  if (game.underdogs.length === 0) return null;
+  const firstComebackRound = game.round === game.comebackFromRound;
+  return (
+    <div className="rounded-2xl border-2 border-[#ff9f43]/60 bg-[#ff9f43]/15 px-6 py-2">
+      <p className="text-[#ffb870] text-2xl font-black">
+        🔥 {firstComebackRound ? "Comeback rounds! " : ""}Underdog Boost: {joinNames(game.underdogs)} ×{UNDERDOG_MULTIPLIER}
+      </p>
+    </div>
+  );
 }
 
 function CircleTimer({ secs, total }: { secs: number; total: number }) {
@@ -35,7 +97,7 @@ function CircleTimer({ secs, total }: { secs: number; total: number }) {
 
   return (
     <div className="relative w-28 h-28">
-      <svg className="-rotate-90" width="112" height="112" viewBox="0 0 112 112">
+      <svg className="-rotate-90 w-full h-full" viewBox="0 0 112 112">
         <circle cx="56" cy="56" r={r} fill="none" stroke="#0f2660" strokeWidth="8" />
         <circle
           cx="56" cy="56" r={r} fill="none"
@@ -50,12 +112,6 @@ function CircleTimer({ secs, total }: { secs: number; total: number }) {
       </span>
     </div>
   );
-}
-
-function PromptTypeIcon({ type }: { type: string }) {
-  if (type === "binary") return <span className={`${t.textCyan} text-2xl font-bold uppercase tracking-widest`}>YES / NO</span>;
-  if (type === "multiple_choice") return <span className={`${t.textPrimary} text-2xl font-bold uppercase tracking-widest`}>MULTIPLE CHOICE</span>;
-  return <span className={`${t.textTeal} text-2xl font-bold uppercase tracking-widest`}>SCALE 1–10</span>;
 }
 
 function AnswerBar({ label, value, pct, color, isWinner, barHeight = "h-8", showIcon = true }: { label: string; value: number | string; pct: number; color: string; isWinner?: boolean; barHeight?: string; showIcon?: boolean }) {
@@ -133,7 +189,7 @@ function GameOverIntro({ onDone }: { onDone: () => void }) {
 const RULES = [
   { icon: "💬", color: "#7862FF", label: "Phase 1", title: "Answer", body: "Every round, answer the question honestly for yourself." },
   { icon: "🔮", color: "#4dd9d2", label: "Phase 2", title: "Predict", body: "Guess what the majority of the group answered." },
-  { icon: "⚡", color: "#f6dc53", label: "Bonus", title: "Double Down", body: "One chance to use Double Down - gives x2 points for correct predictions!" },
+  { icon: "⚡", color: "#f6dc53", label: "Bonus", title: "Double Down", body: `One Double Down per game: score ${DOUBLE_DOWN_THRESHOLD}+ for ×2 points (×${FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} in the last round) — fall short and you get 0!` },
 ];
 
 function JumpWord({ word, color, delay = 0 }: { word: string; color: string; delay?: number }) {
@@ -157,25 +213,26 @@ function JumpWord({ word, color, delay = 0 }: { word: string; color: string; del
   );
 }
 
-function CountdownOverlay({ onDone, onDigit, onSlide }: { onDone: () => void; onDigit?: (d: 1 | 2 | 3) => void; onSlide?: () => void }) {
-  const [step, setStep] = useState<"rules0" | "rules1" | "rules2" | "rules_out" | "tagline_in" | "tagline_out" | "3" | "2" | "1" | "done">("rules0");
+const SLIDE_STEPS: readonly IntroStep[] = ["rules0", "rules1", "rules2", "tagline_in"];
 
+/**
+ * Round-1 intro (rules slides, tagline, 3‑2‑1), timed from the server's countdown deadline, so a
+ * TV that opens late or reloads joins at the right slide and the "1" ends as round 1 starts.
+ */
+function CountdownOverlay({ phaseEndsAt, onDigit, onSlide }: { phaseEndsAt: number | null; onDigit?: (d: 1 | 2 | 3) => void; onSlide?: () => void }) {
+  const elapsed = COUNTDOWN_MS - useCountdown(phaseEndsAt) * 1000;
+  const { step, startedAt } = introStepAt(elapsed);
+
+  // Each step's sound plays once, and only if we reached it live (not when joining mid-step)
+  const [entered, setEntered] = useState<{ step: IntroStep; live: boolean } | null>(null);
+  if (entered?.step !== step) setEntered({ step, live: elapsed - startedAt < 400 });
+  const playedRef = useRef<IntroStep | null>(null);
   useEffect(() => {
-    onSlide?.(); // slide 0 on mount
-    const timers = [
-      setTimeout(() => { setStep("rules1");     onSlide?.(); },        3000),
-      setTimeout(() => { setStep("rules2");     onSlide?.(); },        6000),
-      setTimeout(() => setStep("rules_out"),                           9000),
-      setTimeout(() => { setStep("tagline_in"); onSlide?.(); },        9200),
-      setTimeout(() => setStep("tagline_out"),                        10800),
-      setTimeout(() => { setStep("3"); onDigit?.(3); },               11000),
-      setTimeout(() => { setStep("2"); onDigit?.(2); },               12000),
-      setTimeout(() => { setStep("1"); onDigit?.(1); },               13000),
-      // Match server's 13600ms timer so overlay dismisses in sync with phase1 broadcast
-      setTimeout(() => { setStep("done"); onDone(); },                13600),
-    ];
-    return () => timers.forEach(clearTimeout);
-  }, [onDone, onDigit, onSlide]);
+    if (!entered?.live || playedRef.current === entered.step) return;
+    playedRef.current = entered.step;
+    if (SLIDE_STEPS.includes(entered.step)) onSlide?.();
+    else if (entered.step === "3" || entered.step === "2" || entered.step === "1") onDigit?.(Number(entered.step) as 1 | 2 | 3);
+  }, [entered, onSlide, onDigit]);
 
   const ruleIndex = step === "rules0" ? 0 : step === "rules1" ? 1 : step === "rules2" ? 2 : null;
   const isRules = ruleIndex !== null || step === "rules_out";
@@ -354,6 +411,8 @@ function Phase1View({ game }: { game: GameState }) {
           {game.prompt!.text}
         </h2>
       </div>
+      <FinalRoundCallout game={game} />
+      <UnderdogCallout game={game} />
 
       {game.prompt!.type === "binary" && (
         <p className="text-4xl font-black tracking-widest mt-1">
@@ -414,6 +473,8 @@ function Phase2View({ game }: { game: GameState }) {
           {game.prompt!.text}
         </h2>
       </div>
+      <FinalRoundCallout game={game} />
+      <UnderdogCallout game={game} />
 
       {game.prompt!.type === "scale" && (
         <div className="w-full max-w-2xl mt-6 mb-4">
@@ -579,8 +640,24 @@ function ResultFooter({ result }: { result: NonNullable<GameState["roundResult"]
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
 
+  const boosted = (result.underdogs ?? []).filter((n) => (result.scores[n] ?? 0) > 0);
+
   return (
     <div className="flex flex-wrap items-start gap-6 mt-2">
+      {result.finalRound && (
+        <div className="rounded-2xl border border-[#f6dc53]/50 bg-[#f6dc53]/10 px-5 py-3">
+          <p className={`${t.textYellow} text-sm uppercase tracking-widest mb-2`}>🏁 Last round</p>
+          <p className="text-white font-semibold text-lg">All points ×{FINAL_ROUND_MULTIPLIER}</p>
+        </div>
+      )}
+      {boosted.length > 0 && (
+        <div className="rounded-2xl border border-[#ff9f43]/50 bg-[#ff9f43]/10 px-5 py-3">
+          <p className="text-[#ffb870] text-sm uppercase tracking-widest mb-2">🔥 Underdog Boost</p>
+          <p className="text-white font-semibold text-lg">
+            {boosted.map((n) => `${n} +${result.scores[n]}`).join(" · ")}
+          </p>
+        </div>
+      )}
       {topScorers.length > 0 && (
         <div className={`${t.bgSurface}/50 border ${t.borderSurface} rounded-2xl px-5 py-3 flex-1`}>
           <p className={`${t.textMuted} text-sm uppercase tracking-widest mb-2`}>Top This Round</p>
@@ -602,41 +679,33 @@ function ResultFooter({ result }: { result: NonNullable<GameState["roundResult"]
 }
 
 function useCountUp(target: number, from: number, duration = 2000, delay = 1400): number {
-  const [value, setValue] = useState(from);
-  const startRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Value is tagged with the animation it belongs to, so a new target restarts from `from`
+  const key = `${from}->${target}`;
+  const [state, setState] = useState({ key, value: from });
 
   useEffect(() => {
-    startRef.current = null;
-    setValue(from);
-    if (delayTimerRef.current !== null) clearTimeout(delayTimerRef.current);
-
-    function step(ts: number) {
-      if (startRef.current === null) startRef.current = ts;
-      const elapsed = ts - startRef.current;
-      const progress = Math.min(elapsed / duration, 1);
+    let raf: number | null = null;
+    let start: number | null = null;
+    const step = (ts: number) => {
+      if (start === null) start = ts;
+      const progress = Math.min((ts - start) / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      setValue(Math.round(from + (target - from) * eased));
-      if (progress < 1) rafRef.current = requestAnimationFrame(step);
-    }
-
-    delayTimerRef.current = setTimeout(() => {
-      rafRef.current = requestAnimationFrame(step);
-    }, delay);
-
-    return () => {
-      if (delayTimerRef.current !== null) clearTimeout(delayTimerRef.current);
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      setState({ key: `${from}->${target}`, value: Math.round(from + (target - from) * eased) });
+      if (progress < 1) raf = requestAnimationFrame(step);
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => { raf = requestAnimationFrame(step); }, delay);
+    return () => {
+      clearTimeout(timer);
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
   }, [target, from, duration, delay]);
 
-  return value;
+  return state.key === key ? state.value : from;
 }
 
-const ROW_H = 80; // px — must match the rendered row height
-const ROW_GAP = 12; // px — gap-3 = 12px
+// rem, not px, so rows scale with the TV zoom (root font-size)
+const ROW_H = 5;
+const ROW_GAP = 0.75;
 
 function LeaderboardRow({
   player,
@@ -645,8 +714,10 @@ function LeaderboardRow({
   sorted,
   countUpDelay,
   onScoreTick,
+  boosted,
 }: {
   player: GameState["leaderboard"][0];
+  boosted: boolean;
   newRankIndex: number;
   prevRankIndex: number;
   sorted: boolean;
@@ -675,8 +746,8 @@ function LeaderboardRow({
         top: 0,
         left: 0,
         right: 0,
-        height: ROW_H,
-        transform: `translateY(${sorted ? newY : prevY}px)`,
+        height: `${ROW_H}rem`,
+        transform: `translateY(${sorted ? newY : prevY}rem)`,
         transition: sorted && moved ? "transform 0.7s cubic-bezier(0.4,0,0.2,1)" : "none",
         zIndex: sorted && moved ? 2 : 1,
       }}
@@ -698,7 +769,10 @@ function LeaderboardRow({
           {player.nickname}
         </span>
         {player.roundScore > 0 && (
-          <span className={`${t.textTeal} font-bold text-lg`}>+{player.roundScore}</span>
+          <span className={`${t.textTeal} font-bold text-lg`}>
+            {boosted && <span className="text-[#ffb870] mr-1" title={`Underdog Boost ×${UNDERDOG_MULTIPLIER}`}>🔥</span>}
+            +{player.roundScore}
+          </span>
         )}
         <span className={`font-black text-2xl tabular-nums text-white`}>
           {animatedTotal}
@@ -711,36 +785,31 @@ function LeaderboardRow({
 function LeaderboardView({ game, title, onScoreTick }: { game: GameState; title: string; onScoreTick?: () => void }) {
   const board = game.leaderboard;
 
-  // prevOrder: sorted by total BEFORE this round (total - roundScore)
-  const prevOrderRef = useRef<string[]>([]);
-  const [sorted, setSorted] = useState(false);
+  // Rows start in last round's order (total - roundScore), then slide to the new order
+  const prevOrder = [...board]
+    .sort((a, b) => (b.total - b.roundScore) - (a.total - a.roundScore))
+    .map((p) => p.nickname);
   const boardKey = board.map((p) => p.nickname + p.total).join(",");
-  const boardKeyRef = useRef("");
-
-  if (boardKeyRef.current !== boardKey) {
-    boardKeyRef.current = boardKey;
-    // compute prev-round order on first render for this board snapshot
-    const prevSorted = [...board].sort(
-      (a, b) => (b.total - b.roundScore) - (a.total - a.roundScore)
-    );
-    prevOrderRef.current = prevSorted.map((p) => p.nickname);
-  }
+  const [sortedKey, setSortedKey] = useState<string | null>(null);
+  const sorted = sortedKey === boardKey;
 
   useEffect(() => {
-    setSorted(false);
-    const id = setTimeout(() => setSorted(true), 2000);
+    const id = setTimeout(() => setSortedKey(boardKey), 2000);
     return () => clearTimeout(id);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [boardKey]);
 
-  const prevOrder = prevOrderRef.current;
+  // Preview who the server will boost next round (same rule, same standings)
+  const nextUnderdogs =
+    game.comebackBoost && game.round + 1 >= game.comebackFromRound && game.round < game.totalRounds
+      ? pickUnderdogs(board)
+      : [];
   const totalH = board.length * ROW_H + Math.max(0, board.length - 1) * ROW_GAP;
 
   return (
     <div className="flex flex-col flex-1 px-16 py-8 gap-6">
       <h2 className={`text-4xl font-black ${t.textCyan} text-center`}>{title}</h2>
 
-      <div className="max-w-2xl mx-auto w-full" style={{ position: "relative", height: totalH }}>
+      <div className="max-w-2xl mx-auto w-full" style={{ position: "relative", height: `${totalH}rem` }}>
         {board.map((player) => {
           const prevRankIndex = prevOrder.indexOf(player.nickname);
           const newRankIndex = board.indexOf(player);
@@ -753,15 +822,28 @@ function LeaderboardView({ game, title, onScoreTick }: { game: GameState; title:
               sorted={sorted}
               countUpDelay={2100}
               onScoreTick={onScoreTick}
+              boosted={(game.roundResult?.underdogs ?? []).includes(player.nickname)}
             />
           );
         })}
       </div>
 
-      {game.phase === "leaderboard" && (
-        <p className={`${t.textFaint} text-center text-lg mt-2 animate-pulse`}>
-          Round {game.round + 1} starting soon...
+      {game.phase === "leaderboard" && nextUnderdogs.length > 0 && (
+        <p className="text-[#ffb870] text-center text-2xl font-black mt-2">
+          🔥 {game.round + 1 === game.comebackFromRound ? "Comeback rounds begin! " : ""}
+          {joinNames(nextUnderdogs)} {nextUnderdogs.length === 1 ? "gets" : "get"} ×{UNDERDOG_MULTIPLIER} next round
         </p>
+      )}
+      {game.phase === "leaderboard" && (
+        game.round + 1 === game.totalRounds ? (
+          <p className={`${t.textYellow} text-center text-2xl font-black mt-2 animate-pulse`}>
+            🏁 Up next: the last round — worth double points!
+          </p>
+        ) : (
+          <p className={`${t.textFaint} text-center text-lg mt-2 animate-pulse`}>
+            Round {game.round + 1} starting soon...
+          </p>
+        )
       )}
     </div>
   );
@@ -770,7 +852,7 @@ function LeaderboardView({ game, title, onScoreTick }: { game: GameState; title:
 const TV_RANK_STYLE: Record<number, { color: string; label: string; emoji: string; height: string; bg: string }> = {
   1: { color: t.textYellow,       label: "1st", emoji: "🏆", height: "h-36", bg: "bg-[#f6dc53]/20 border border-[#f6dc53]/40" },
   2: { color: "text-[#7a96c8]",   label: "2nd", emoji: "🥈", height: "h-24", bg: "bg-[#7a96c8]/10 border border-[#7a96c8]/20" },
-  3: { color: "text-[#cd853f]",   label: "3rd", emoji: "🥉", height: "h-16", bg: "bg-[#cd853f]/10 border border-[#cd853f]/20" },
+  3: { color: "text-[#cd853f]",   label: "3rd", emoji: "🥉", height: "h-20", bg: "bg-[#cd853f]/10 border border-[#cd853f]/20" },
 };
 
 function Confetti() {
@@ -905,39 +987,28 @@ function Fireworks() {
   return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />;
 }
 
+function TVPodiumSlot({ p }: { p: PlayerScore }) {
+  const style = TV_RANK_STYLE[p.rank ?? 1];
+  return (
+    <div className="flex flex-col items-center gap-2 w-full max-w-[10rem]">
+      <div className={`${resolveAvatarColor(p.nickname, p.emoji)} w-20 h-20 rounded-full flex items-center justify-center text-4xl shadow-xl flex-shrink-0`}>
+        {resolveEmoji(p.nickname, p.emoji)}
+      </div>
+      <p className="text-white text-xl text-center truncate w-full px-1">{p.nickname}</p>
+      <p className={`${style.color} text-lg`}>{p.total} pts</p>
+      <div className={`w-full ${style.height} rounded-t-2xl flex flex-col items-center justify-start pt-2 gap-1 ${style.bg}`}>
+        <span className="text-3xl">{style.emoji}</span>
+        <span className={`${style.color} text-lg font-black`}>{style.label}</span>
+      </div>
+    </div>
+  );
+}
+
 function EndedView({ game }: { game: GameState }) {
   const lb = game.leaderboard;
 
-  const podiumPlayers = lb.filter((p) => (p.rank ?? 99) <= 3);
-  const restPlayers = lb.filter((p) => (p.rank ?? 99) > 3).slice(0, 2);
-
-  const rank1 = podiumPlayers.filter((p) => p.rank === 1);
-  const rank2 = podiumPlayers.filter((p) => p.rank === 2);
-  const rank3 = podiumPlayers.filter((p) => p.rank === 3);
-
-  // If 2+ tied for 1st: left=rank1[0], center=rank1[1], right=rank2[0] or rank1[2]
-  // Normal: left=rank2[0], center=rank1[0], right=rank2[1] or rank3[0]
-  const tiedFirst = rank1.length >= 2;
-  const leftSlot = tiedFirst ? rank1[0] : (rank2[0] ?? null);
-  const centerSlot = tiedFirst ? rank1[1] : (rank1[0] ?? null);
-  const rightSlot = tiedFirst ? (rank1[2] ?? rank2[0] ?? null) : (rank2[1] ?? rank3[0] ?? null);
-
-  function TVPodiumSlot({ p }: { p: typeof rank1[0] }) {
-    const style = TV_RANK_STYLE[p.rank ?? 1];
-    return (
-      <div className="flex flex-col items-center gap-2 w-full max-w-[160px]">
-        <div className={`${resolveAvatarColor(p.nickname, p.emoji)} w-20 h-20 rounded-full flex items-center justify-center text-4xl shadow-xl flex-shrink-0`}>
-          {resolveEmoji(p.nickname, p.emoji)}
-        </div>
-        <p className="text-white text-xl text-center truncate w-full px-1">{p.nickname}</p>
-        <p className={`${style.color} text-lg`}>{p.total} pts</p>
-        <div className={`w-full ${style.height} rounded-t-2xl flex flex-col items-center justify-start pt-3 gap-1 ${style.bg}`}>
-          <span className="text-3xl">{style.emoji}</span>
-          <span className={`${style.color} text-lg font-black`}>{style.label}</span>
-        </div>
-      </div>
-    );
-  }
+  const { left: leftSlot, center: centerSlot, right: rightSlot, rest } = podiumLayout(lb);
+  const restPlayers = rest.slice(0, 2);
 
   return (
     <div className="flex flex-col flex-1 px-16 py-4 gap-4 relative overflow-y-auto">
@@ -989,7 +1060,7 @@ export default function TVGamePage() {
   const [roomNotFound, setRoomNotFound] = useState(false);
   const [showGameOver, setShowGameOver] = useState(false);
   const [endedVisible, setEndedVisible] = useState(false);
-  const prevPhaseRef = useRef<string | null>(null);
+  const [prevPhase, setPrevPhase] = useState<string | null>(null);
   const prevAnsweredRef = useRef<number>(-1);
   const onDigit = useCallback((d: 1 | 2 | 3) => play(`countdown_${d}` as "countdown_1" | "countdown_2" | "countdown_3"), [play]);
   const onSlide = useCallback(() => play("slide_in"), [play]);
@@ -1026,21 +1097,20 @@ export default function TVGamePage() {
     }
   }, [gameState?.phase, roomCode]);
 
-  // Show Game Over intro when transitioning to ended phase
-  useEffect(() => {
-    const prev = prevPhaseRef.current;
-    const curr = gameState?.phase ?? null;
-    if (curr === "ended") {
-      if (prev === null) {
+  // Show Game Over intro when transitioning to ended phase (React's "previous value" pattern)
+  const currPhase = gameState?.phase ?? null;
+  if (currPhase !== prevPhase) {
+    setPrevPhase(currPhase);
+    if (currPhase === "ended") {
+      if (prevPhase === null) {
         // page loaded already in ended state (e.g. refresh) — skip intro
         setEndedVisible(true);
-      } else if (prev !== "ended") {
+      } else {
         setShowGameOver(true);
         setEndedVisible(false);
       }
     }
-    prevPhaseRef.current = curr;
-  }, [gameState?.phase]);
+  }
 
   useEffect(() => {
     if (audioStarted) syncPhase(gameState?.phase ?? null);
@@ -1104,7 +1174,7 @@ export default function TVGamePage() {
   return (
     <main className={`min-h-screen flex flex-col relative overflow-hidden transition-colors duration-500 ${phase === "phase1" ? t.bgPhase1 : phase === "phase2" ? t.bgPhase2 : t.bgPage}`}>
       {phase === "countdown" && (
-        <CountdownOverlay onDone={() => {}} onDigit={onDigit} onSlide={onSlide} />
+        <CountdownOverlay phaseEndsAt={gameState?.phaseEndsAt ?? null} onDigit={onDigit} onSlide={onSlide} />
       )}
       {showGameOver && (
         <GameOverIntro onDone={() => { setShowGameOver(false); setEndedVisible(true); }} />
@@ -1165,6 +1235,8 @@ export default function TVGamePage() {
           </div>
         ) : phase === "question_submission" ? (
           <QuestionSubmissionView game={gameState} />
+        ) : phase === "final_round" ? (
+          <FinalRoundIntro game={gameState} onStart={onSlide} />
         ) : phase === "phase1" ? (
           <Phase1View game={gameState} />
         ) : phase === "phase2" ? (

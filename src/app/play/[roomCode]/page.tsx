@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useParty } from "@/lib/useParty";
@@ -43,11 +45,11 @@ function PlayContent({ roomCode }: { roomCode: string }) {
 
   const { sendMsg, lobbyState, gameState } = useParty(
     roomCode,
-    () => {
+    (send) => {
       const name = nicknameRef.current;
       if (!name) return;
       // Always use rejoin when we have a saved session
-      sendMsg({ type: "rejoin", nickname: name });
+      send({ type: "rejoin", nickname: name });
     },
     (msg) => {
       if (msg.type === "host_disconnected") {
@@ -167,9 +169,9 @@ function PlayContent({ roomCode }: { roomCode: string }) {
           <p className={`${t.textMuted} mb-6`}>
             No game exists for room <span className="text-white font-mono font-bold">{roomCode}</span>. Check the code and try again.
           </p>
-          <a href="/" className={`block w-full py-3 rounded-xl ${t.btnYellow} text-lg text-center`}>
+          <Link href="/" className={`block w-full py-3 rounded-xl ${t.btnYellow} text-lg text-center`}>
             Back to Home
-          </a>
+          </Link>
         </div>
       </main>
     );

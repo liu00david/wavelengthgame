@@ -2,7 +2,7 @@
 
 export const dynamic = "force-dynamic";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import { useParty } from "@/lib/useParty";
@@ -10,13 +10,15 @@ import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useAudio } from "@/lib/useAudio";
 import type { Player } from "@/lib/types";
 
+// Production join URL; the page swaps in its own origin once it's running in the browser,
+// so dev and preview deployments get a QR code that points at themselves.
 const JOIN_BASE_URL = "https://consensusgame.vercel.app";
-const JOIN_DISPLAY_URL = "consensusgame.vercel.app";
+const noSubscribe = () => () => {};
 
 function BigAvatar({ player, count }: { player: Player; count: number }) {
   const color = resolveAvatarColor(player.nickname, player.emoji);
   const avatarSize = count <= 6 ? "w-16 h-16 text-3xl" : count <= 12 ? "w-12 h-12 text-2xl" : count <= 20 ? "w-10 h-10 text-xl" : "w-8 h-8 text-base";
-  const nameSize = count <= 6 ? "text-base max-w-[80px]" : count <= 12 ? "text-sm max-w-[64px]" : "text-xs max-w-[52px]";
+  const nameSize = count <= 6 ? "text-base max-w-[5rem]" : count <= 12 ? "text-sm max-w-[4rem]" : "text-xs max-w-[3.25rem]";
   const gap = count <= 6 ? "gap-2" : "gap-1";
   return (
     <div className={`flex flex-col items-center ${gap} animate-[fadeIn_0.4s_ease-out]`}>
@@ -34,6 +36,8 @@ export default function TVPage() {
   const params = useParams();
   const roomCode = (params.roomCode as string).toUpperCase();
   const router = useRouter();
+  const joinBaseUrl = useSyncExternalStore(noSubscribe, () => window.location.origin, () => JOIN_BASE_URL);
+  const joinDisplayUrl = joinBaseUrl.replace(/^https?:\/\//, "");
 
   const [roomNotFound, setRoomNotFound] = useState(false);
 
@@ -70,11 +74,12 @@ export default function TVPage() {
       .catch(() => setRoomNotFound(true));
   }, [roomCode]);
 
+  const phase = gameState?.phase;
   useEffect(() => {
-    if (gameState && gameState.phase !== "lobby") {
+    if (phase && phase !== "lobby") {
       router.push(`/tv/${roomCode}/game`);
     }
-  }, [gameState?.phase, roomCode, router]);
+  }, [phase, roomCode, router]);
 
   if (roomNotFound) {
     return (
@@ -92,7 +97,6 @@ export default function TVPage() {
   }
 
   const players: Player[] = (lobbyState?.players ?? []).filter((p) => !p.isHost);
-  const locked = lobbyState?.locked ?? false;
 
   return (
     <main className={`h-screen ${t.bgPage} flex flex-col px-10 py-6 relative overflow-hidden`}>
@@ -171,8 +175,9 @@ export default function TVPage() {
             <p className={`${t.textYellow} text-2xl font-black tracking-normal`}>Scan</p>
             <div className="bg-white p-2 rounded-xl">
               <QRCodeSVG
-                value={`${JOIN_BASE_URL}/play/${roomCode}`}
+                value={`${joinBaseUrl}/play/${roomCode}`}
                 size={100}
+                style={{ width: "6.25rem", height: "6.25rem" }}
                 bgColor="#ffffff"
                 fgColor="#081c48"
                 level="M"
@@ -187,7 +192,7 @@ export default function TVPage() {
           <div className="flex flex-col gap-2 min-w-0">
             <p className={`${t.textYellow} text-2xl font-black tracking-normal`}>Or join via browser:</p>
             <p className="font-black font-mono text-2xl leading-tight">
-              <span className="text-white font-normal">{JOIN_DISPLAY_URL}/</span><wbr /><span className={t.textYellow}>play/{roomCode}</span>
+              <span className="text-white font-normal">{joinDisplayUrl}/</span><wbr /><span className={t.textYellow}>play/{roomCode}</span>
             </p>
           </div>
         </div>

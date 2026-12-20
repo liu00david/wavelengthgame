@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { t } from "@/lib/theme";
+import { DOUBLE_DOWN_THRESHOLD, FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER } from "@/lib/scoring";
 
 export default function HowToPlayPage() {
   const router = useRouter();
@@ -31,7 +32,7 @@ export default function HowToPlayPage() {
         {/* Setup — shared screen */}
         <h2 className={`${t.textMuted} text-sm uppercase tracking-widest mb-3`}>Setup</h2>
         <div className={`${t.bgSurface} border border-[#4dd9d2]/30 rounded-2xl p-5 mb-8`}>
-          <p className={`${t.textTeal} font-bold text-base uppercase tracking-wide mb-3`}>📺 Like Kahoot — one big screen, everyone's phone</p>
+          <p className={`${t.textTeal} font-bold text-base uppercase tracking-wide mb-3`}>📺 Like Kahoot — one big screen, everyone&apos;s phone</p>
           <ol className="flex flex-col gap-3">
             <li className="flex gap-3 text-white text-base">
               <span className={`${t.textTeal} font-black shrink-0`}>1.</span>
@@ -71,7 +72,7 @@ export default function HowToPlayPage() {
             <p className={`${t.textYellow} font-bold text-base uppercase tracking-wide mb-2`}>Scale (1–10)</p>
             <ul className="flex flex-col gap-1.5">
               <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Rate something on a scale from 1 to 10</li>
-              <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Predict the group's average answer</li>
+              <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Predict the group&apos;s average answer</li>
               <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>The closer you are to the average — the more points</li>
             </ul>
           </div>
@@ -140,8 +141,30 @@ export default function HowToPlayPage() {
           <p className={`${t.textYellow} font-bold text-base mb-2`}>⚡ One use per game</p>
           <ul className="flex flex-col gap-1.5">
             <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Before submitting your Phase 2 prediction, enable Double Down</li>
-            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>If correct — earn 2× points for that round</li>
-            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>If wrong — you earn 0 points</li>
+            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Score {DOUBLE_DOWN_THRESHOLD}+ points that round — your score is doubled</li>
+            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>Score less than {DOUBLE_DOWN_THRESHOLD} — you earn 0 points</li>
+          </ul>
+        </div>
+
+        {/* Last Round */}
+        <h2 className={`${t.textMuted} text-sm uppercase tracking-widest mb-3`}>Last Round</h2>
+        <div className={`${t.bgSurface} border border-[#f6dc53]/30 rounded-2xl p-5 mb-8`}>
+          <p className={`${t.textYellow} font-bold text-base mb-2`}>🏁 Worth double points</p>
+          <ul className="flex flex-col gap-1.5">
+            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>The final question of every game is announced on the TV and scores ×{FINAL_ROUND_MULTIPLIER}</li>
+            <li className="flex gap-2 text-white text-base"><span className={`${t.textYellow} shrink-0`}>•</span>A Double Down saved for it pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} ({DOUBLE_DOWN_THRESHOLD}+ points), or 0 if you fall short</li>
+          </ul>
+        </div>
+
+        {/* Underdog Boost */}
+        <h2 className={`${t.textMuted} text-sm uppercase tracking-widest mb-3`}>Underdog Boost</h2>
+        <div className={`${t.bgSurface} border border-[#ff9f43]/40 rounded-2xl p-5 mb-8`}>
+          <p className="text-[#ffb870] font-bold text-base mb-2">🔥 A comeback for last place</p>
+          <ul className="flex flex-col gap-1.5">
+            <li className="flex gap-2 text-white text-base"><span className="text-[#ffb870] shrink-0">•</span>In the final rounds (the last quarter of the game, 2–4 rounds), whoever is in last place earns ×{UNDERDOG_MULTIPLIER} points</li>
+            <li className="flex gap-2 text-white text-base"><span className="text-[#ffb870] shrink-0">•</span>With 6 or more players, the bottom two get the boost. Ties for last all count</li>
+            <li className="flex gap-2 text-white text-base"><span className="text-[#ffb870] shrink-0">•</span>It stacks with Double Down — a hit pays ×{2 * UNDERDOG_MULTIPLIER}</li>
+            <li className="flex gap-2 text-white text-base"><span className="text-[#ffb870] shrink-0">•</span>Needs 3+ players; the host can switch it off in the lobby</li>
           </ul>
         </div>
 
@@ -153,7 +176,7 @@ export default function HowToPlayPage() {
             { color: "text-[#7862FF]", text: "The host controls the pace — advance phases or skip questions any time." },
             { color: "text-[#4dd9d2]", text: "Players can submit their own questions before the game starts." },
             { color: t.textYellow, text: "For multiple choice, popular answers score fewer points — predicting the rare pick pays off." },
-            { color: "text-[#a594ff]", text: "Save your Double Down for a round you're confident about." },
+            { color: "text-[#a594ff]", text: "Save your Double Down for a round you're confident about — and in last place, the Underdog Boost makes it count for even more." },
           ].map((tip) => (
             <div key={tip.text} className={`flex gap-3 ${t.bgSurface} border ${t.borderSurface} rounded-xl px-4 py-3`}>
               <span className={`${tip.color} shrink-0`}>→</span>

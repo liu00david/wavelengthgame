@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Exo_2, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { zoomBootScript } from "@/lib/screenZoom";
 
 const exo2 = Exo_2({
   variable: "--font-exo2",
@@ -40,7 +41,11 @@ export default function RootLayout({
       lang="en"
       className={`${exo2.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* TV / host screens: apply their own saved zoom before first paint */}
+        <script dangerouslySetInnerHTML={{ __html: zoomBootScript() }} />
+        {children}
+      </body>
     </html>
   );
 }

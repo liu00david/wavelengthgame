@@ -138,7 +138,8 @@ function SoundRow({
   function handleClick() {
     if (entry.isLoop) {
       if (isActiveLoop) {
-        loopPaused ? onResume() : onPause();
+        if (loopPaused) onResume();
+        else onPause();
       } else {
         onPlay();
       }
@@ -231,12 +232,12 @@ export default function AudioTestPage() {
     }
   }
 
-  useEffect(() => {
-    if (currentLoop) {
-      if (oneshotTimer.current) clearTimeout(oneshotTimer.current);
-      setActiveOneshot(null);
-    }
-  }, [currentLoop]);
+  // A loop starting clears the one-shot highlight ("previous value" pattern, no effect needed)
+  const [prevLoop, setPrevLoop] = useState(currentLoop);
+  if (currentLoop !== prevLoop) {
+    setPrevLoop(currentLoop);
+    if (currentLoop) setActiveOneshot(null);
+  }
 
   useEffect(() => () => { if (oneshotTimer.current) clearTimeout(oneshotTimer.current); }, []);
 

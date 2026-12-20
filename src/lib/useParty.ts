@@ -4,21 +4,28 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import usePartySocket from "partysocket/react";
 import type { PartySocket } from "partysocket";
 import type { LobbyState, GameState, ServerMessage, ClientMessage } from "./types";
+import { noteServerTime } from "./serverClock";
 
 const PARTYKIT_HOST =
   process.env.NEXT_PUBLIC_PARTYKIT_HOST ?? "127.0.0.1:1999";
+
+type Send = (msg: ClientMessage) => void;
 
 interface UsePartyReturn {
   socket: PartySocket;
   lobbyState: LobbyState | null;
   gameState: GameState | null;
-  sendMsg: (msg: ClientMessage) => void;
+  sendMsg: Send;
 }
 
+/**
+ * Connects to the room's party server. `onOpen` runs on every (re)connect; it and
+ * `onMessage` get a `send` function, so callers never reference sendMsg before it exists.
+ */
 export function useParty(
   roomCode: string,
-  onOpen?: () => void,
-  onMessage?: (msg: ServerMessage) => void,
+  onOpen?: (send: Send) => void,
+  onMessage?: (msg: ServerMessage, send: Send) => void,
 ): UsePartyReturn {
   const [lobbyState, setLobbyState] = useState<LobbyState | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
@@ -26,6 +33,7 @@ export function useParty(
   // Keep callbacks in refs — usePartySocket calls these via its own ref, always current
   const onOpenRef = useRef(onOpen);
   const onMessageRef = useRef(onMessage);
+  const sendRef = useRef<Send>(() => {});
   useEffect(() => { onOpenRef.current = onOpen; }, [onOpen]);
   useEffect(() => { onMessageRef.current = onMessage; }, [onMessage]);
 
@@ -33,24 +41,25 @@ export function useParty(
     host: PARTYKIT_HOST,
     room: roomCode,
     onOpen() {
-      console.log("[useParty] socket opened, room:", roomCode);
-      onOpenRef.current?.();
+      onOpenRef.current?.((msg) => sendRef.current(msg));
     },
     onMessage(event: MessageEvent) {
-      console.log("[useParty] message:", event.data);
       try {
         const msg = JSON.parse(event.data as string) as ServerMessage;
         if (msg.type === "state") setLobbyState(msg.lobby);
-        else if (msg.type === "game") setGameState(msg.game);
-        onMessageRef.current?.(msg);
+        else if (msg.type === "game") {
+          if (typeof msg.serverNow === "number") noteServerTime(msg.serverNow);
+          setGameState(msg.game);
+        }
+        onMessageRef.current?.(msg, (m) => sendRef.current(m));
       } catch { /* ignore */ }
     },
   });
 
   const sendMsg = useCallback((msg: ClientMessage) => {
-    console.log("[useParty] sending:", JSON.stringify(msg), "readyState:", socket.readyState);
     socket.send(JSON.stringify(msg));
   }, [socket]);
+  useEffect(() => { sendRef.current = sendMsg; }, [sendMsg]);
 
   return { socket, lobbyState, gameState, sendMsg };
 }

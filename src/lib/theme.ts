@@ -133,10 +133,6 @@ function avatarColor(nickname: string): string {
   return t.avatarColors[nicknameHash(nickname) % t.avatarColors.length];
 }
 
-function avatarTextColor(nickname: string): string {
-  return t.avatarTextColors[nicknameHash(nickname) % t.avatarColors.length];
-}
-
 export function playerEmoji(nickname: string): string {
   // Use a different multiplier so emoji differs from color
   return t.playerEmojis[(nicknameHash(nickname) * 31) % t.playerEmojis.length];
@@ -151,9 +147,4 @@ export function resolveEmoji(nickname: string, customEmoji?: string): string {
 export function resolveAvatarColor(nickname: string, customEmoji?: string): string {
   const emoji = resolveEmoji(nickname, customEmoji);
   return t.emojiColors[emoji]?.bg ?? avatarColor(nickname);
-}
-
-function resolveAvatarTextColor(nickname: string, customEmoji?: string): string {
-  const emoji = resolveEmoji(nickname, customEmoji);
-  return t.emojiColors[emoji]?.text ?? avatarTextColor(nickname);
 }

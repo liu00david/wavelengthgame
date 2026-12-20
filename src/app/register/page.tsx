@@ -31,14 +31,16 @@ export default function RegisterPage() {
       const data = await res.json() as { roomCode?: string; hostToken?: string; error?: string };
       if (!res.ok) {
         setError(data.error ?? "Something went wrong.");
+        setLoading(false);
         return;
       }
       localStorage.setItem("consensus_host_name", `${firstName.trim()} ${lastName.trim()}`);
       localStorage.setItem("consensus_host_token", data.hostToken ?? "");
+      // Stay "Creating room…" until the host page replaces this one: navigation can take a
+      // moment, and re-enabling the button in between invites a second click (a second room).
       router.push(`/host/${data.roomCode}`);
     } catch {
       setError("Could not reach server. Try again.");
-    } finally {
       setLoading(false);
     }
   }

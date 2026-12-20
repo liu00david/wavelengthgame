@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+### Last round: double points
+- Before the final question (every game, any length) the TV, phones and host show a 5 s "LAST ROUND: worth double points" announcement
+- The final question scores ×2; a successful Double Down on it pays ×3 (not ×4); a missed one still scores 0; the Underdog Boost still stacks (×1.5)
+- Final-round chips on the TV and phones during the question, a "last round up next" note on the leaderboard, markers in the host summary
+
+### Timer sync
+- Timers run on the server's clock: every update carries the server time and each screen corrects for its own clock being off (TVs and laptops can drift by seconds)
+- The round-1 intro (rules slides, 3‑2‑1) is timed from the server's countdown, so a TV that opens late or reloads joins at the right slide instead of being cut off; phones and the host show the same 3‑2‑1 / seconds left
+- An answer tapped as the timer hits 0 still counts (0.5 s grace for network delay); if one arrives too late, the phone now says "You missed this round" instead of showing a prediction form that would be ignored
+- No more one-frame flash of an empty timer when a phase starts
+
+### Register
+- "Create Room" stays busy until the host page appears, so it can't be clicked twice during the navigation
+
+### Underdog Boost (comeback mechanic)
+- In the final quarter of the game (2–4 rounds), last place — or the bottom two with 6+ players — earns ×1.5 points; ties at the cutoff all qualify, anyone tied for the lead doesn't
+- Stacks with Double Down (×3 on a hit). Needs 3+ players. Host can turn it off with the new "Comeback" toggle in the lobby (on by default)
+- Phones show the boosted player a banner; the TV calls out underdogs during Phase 1/2, marks 🔥 rows on the leaderboard and previews who's boosted next round; the summary marks boosted rounds
+
+### Double Down
+- Now matches the rules: a base score of 750+ is doubled, anything less scores 0 (previously any non-zero score was doubled, so it had no downside)
+
+### TV / host zoom
+- TV and host screens each keep their own zoom level (Cmd/Ctrl +/−/0, Ctrl+scroll, or the on-screen pill), saved per screen; `?zoom=150` sets it from the URL
+- TV layout sizes converted from px to rem so everything scales with the zoom
+
+### Reliability
+- Game state is saved to Durable Object storage and timers use DO alarms, so a deploy or eviction mid-game no longer wipes the room
+- A dropped phone holds the round for at most 15 s (instead of the full timer), then "everyone answered" skips it; never while the host has paused. Kicked/expired players are removed from the round and the leaderboard re-ranks
+- Reloading a phone mid-round no longer locks the player out of answering (answered state now comes from the server)
+- Host questions mode: games with ~20+ long questions no longer silently fail to start (message cap 2 KB → 64 KB); invalid questions now show an error on the host screen
+- Host summary built from server-side history, so it survives a host refresh
+- Final podium: after a tie for 1st, the 3rd-place player was missing (and players tied beyond the podium vanished); the TV's 3rd-place step was too short for its label
+- Server validates answers and predictions against the prompt type
+
+### Security
+- Host tokens and room codes use `crypto` randomness
+- Room deactivation requires the host token
+- Host token check requires an active room; reclaiming a disconnected host's slot now requires the token
+
+### Developer
+- `npm test`: unit tests for scoring, the podium and the game engine (`tests/`, Node's built-in test runner)
+- Game engine split into `party/room.ts` (no Cloudflare deps); protocol types consolidated in `src/lib/types.ts`
+- Local play without Supabase (`SUPABASE_URL` unset + `DEV_ALLOW_UNVERIFIED_HOSTS=1` on the party server)
+- Lint clean (0 errors, 0 warnings); TV join QR uses the current origin
+
 ### Question Banks
 - Added three question banks: **General** (existing 212 questions), **Coworkers** (37 work-safe questions), **Hot Seat** (57 spicy questions)
 - Category picker appears in the lobby when "Game" mode is selected
