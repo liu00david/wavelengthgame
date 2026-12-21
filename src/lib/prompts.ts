@@ -13,7 +13,7 @@ export type QuestionBank = "general" | "coworkers" | "hotseat";
 export const BANK_META: Record<QuestionBank, { label: string; emoji: string; description: string }> = {
   general:   { label: "General",   emoji: "🎲", description: "A mix of everything" },
   coworkers: { label: "Coworkers", emoji: "💼", description: "Work-safe, office-friendly" },
-  hotseat:   { label: "Hot Seat",  emoji: "🌶️", description: "Spicy — not for the faint of heart" },
+  hotseat:   { label: "Hot Seat",  emoji: "🌶️", description: "Spicy, not for the faint of heart" },
 };
 
 const GENERAL_PROMPTS: Prompt[] = [
@@ -370,7 +370,7 @@ export const PROMPTS_BY_BANK: Record<QuestionBank, Prompt[]> = {
   hotseat:   HOTSEAT_PROMPTS,
 };
 
-// Legacy export — used by play_again which doesn't carry a bank selection
+// Legacy export: used by play_again which doesn't carry a bank selection
 export const PROMPTS = GENERAL_PROMPTS;
 
 export function getPromptsForGame(n: number, bank: QuestionBank = "general"): Prompt[] {

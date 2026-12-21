@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   title: "Consensus",
   description: "Predict what your group thinks. Score points for getting close.",
   openGraph: {
-    title: "Consensus — Wisdom of the Crowds",
+    title: "Consensus: Wisdom of the Crowds",
     description: "Predict what your group thinks. Score points for getting close.",
     url: "https://consensusgame.vercel.app",
     siteName: "Consensus",
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Consensus — Wisdom of the Crowds",
+    title: "Consensus: Wisdom of the Crowds",
     description: "Predict what your group thinks. Score points for getting close.",
   },
 };

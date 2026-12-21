@@ -1,6 +1,6 @@
-# Consensus — Current Implementation
+# Consensus: Current Implementation
 
-A real-time party game about reading the room. Players answer questions, then predict what the group said — points go to whoever best understands the crowd.
+A real-time party game about reading the room. Players answer questions, then predict what the group said. Points go to whoever best understands the crowd.
 
 ---
 
@@ -22,11 +22,11 @@ A real-time party game about reading the room. Players answer questions, then pr
 ```
 src/
   app/
-    page.tsx                        # Landing page — host or join
+    page.tsx                        # Landing page: host or join
     layout.tsx                      # Root layout, metadata
-    register/page.tsx               # Host registration — name entry, room code generation
+    register/page.tsx               # Host registration: name entry, room code generation
     host/[roomCode]/
-      page.tsx                      # Host lobby — settings, player list, question prep
+      page.tsx                      # Host lobby: settings, player list, question prep
       game/page.tsx                 # Host game controls (skip, pause, advance)
       summary/page.tsx              # Post-game summary for host
     play/[roomCode]/
@@ -36,12 +36,12 @@ src/
       page.tsx                      # TV lobby screen (QR code, player list)
       game/page.tsx                 # TV display screen (questions, results, podium)
     api/
-      register/route.ts             # POST — create host record, generate room code
-      room/[code]/route.ts          # GET — check room existence (Supabase + party server)
-      room/[code]/deactivate/route.ts  # POST — mark room inactive in Supabase (host token required)
+      register/route.ts             # POST: create host record, generate room code
+      room/[code]/route.ts          # GET: check room existence (Supabase + party server)
+      room/[code]/deactivate/route.ts  # POST: mark room inactive in Supabase (host token required)
   lib/
     types.ts                        # Client/server protocol types (GameState, messages, etc.)
-    scoring.ts                      # Scoring, Double Down, Underdog Boost (pure functions)
+    scoring.ts                      # Scoring, Double Down, Final Chance Boost (pure functions)
     screenZoom.ts                   # Per-screen (TV / host) zoom storage + boot script
     useCountdown.ts                 # Shared phase countdown hook
     podium.ts                       # Final podium placement (handles ties)
@@ -50,9 +50,9 @@ src/
     useParty.ts                     # PartySocket WebSocket hook
     supabase.ts                     # Supabase client (service role, server-only)
 party/
-  index.ts                          # Durable Object wrapper — storage, alarms, Supabase writes
-  room.ts                           # GameRoom — all game logic (platform-free, unit-tested)
-tests/                              # `npm test` — scoring + game engine tests (node:test)
+  index.ts                          # Durable Object wrapper: storage, alarms, Supabase writes
+  room.ts                           # GameRoom: all game logic (platform-free, unit-tested)
+tests/                              # `npm test`: scoring + game engine tests (node:test)
 docs/
   CURRENT_IMPLEMENTATION.md        # This file
   DATABASE.md                      # Supabase table schemas and write timeline
@@ -67,15 +67,15 @@ docs/
 
 | URL | Who sees it |
 |-----|------------|
-| `/` | Landing — host or join a game |
-| `/register` | Host — enter name, get room code |
-| `/host/[roomCode]` | Host — lobby settings and player management |
-| `/host/[roomCode]/game` | Host — in-game controls (skip, pause, kick, advance) |
-| `/host/[roomCode]/summary` | Host — post-game breakdown per round |
-| `/play/[roomCode]` | Player — nickname entry |
-| `/play/[roomCode]/game` | Player — game screen on phone |
-| `/tv/[roomCode]` | TV — lobby with QR code |
-| `/tv/[roomCode]/game` | TV — shared display (questions, results, leaderboard, podium) |
+| `/` | Landing: host or join a game |
+| `/register` | Host: enter name, get room code |
+| `/host/[roomCode]` | Host: lobby settings and player management |
+| `/host/[roomCode]/game` | Host: in-game controls (skip, pause, kick, advance) |
+| `/host/[roomCode]/summary` | Host: post-game breakdown per round |
+| `/play/[roomCode]` | Player: nickname entry |
+| `/play/[roomCode]/game` | Player: game screen on phone |
+| `/tv/[roomCode]` | TV: lobby with QR code |
+| `/tv/[roomCode]/game` | TV: shared display (questions, results, leaderboard, podium) |
 | `/how-to-play` | Rules page |
 
 ---
@@ -119,13 +119,13 @@ Three modes, selected per game in the lobby:
 |------|-------------|
 | **Game** | Built-in question bank, shuffled each game. Host picks a category. |
 | **Players** | Players submit questions during a collection phase before the game. Host can delete, choose shuffle order, then begin. |
-| **Host** | Host enters all questions in the lobby before locking — via a form or CSV paste. Host can reorder (or randomize) before starting. |
+| **Host** | Host enters all questions in the lobby before locking, via a form or CSV paste. Host can reorder (or randomize) before starting. |
 
 ### Question Banks (Game mode)
 
 | Bank | Questions | Vibe |
 |------|-----------|------|
-| General | ~212 | Mixed — relationships, preferences, would-you-rather |
+| General | ~212 | Mixed: relationships, preferences, would-you-rather |
 | Coworkers | ~37 | Work-safe, office-friendly |
 | Hot Seat | ~57 | Spicy, party-appropriate |
 
@@ -151,7 +151,7 @@ Max base score per round: **1,000 points**.
 ### Yes / No
 `max(0, round(1000 − 2000 × |guess − actual| / N))`
 
-Degrades linearly — you reach 0 when you're off by 50% of N.
+Degrades linearly: you reach 0 when you're off by 50% of N.
 
 ### Scale (1–10)
 `max(0, round(1000 − 250 × diff²))`
@@ -159,26 +159,25 @@ Degrades linearly — you reach 0 when you're off by 50% of N.
 Off by 2.0 or more = 0 points. Steep quadratic drop.
 
 ### Multiple Choice
-`max(0, round(1125 − 500 × winner_votes / N))` — correct guess only, 0 if wrong.
+`max(0, round(1125 − 500 × winner_votes / N))` for a correct guess, 0 if wrong.
 
 Rarer winning answers score higher. Ties: any tied winner counts as correct.
 
 All scoring lives in `src/lib/scoring.ts` (pure functions, unit-tested in `tests/scoring.test.ts`).
 
-### Double Down
-One use per game per player, submitted in Phase 2:
-- Base score ≥ **750** (`DOUBLE_DOWN_THRESHOLD`) → **2× base score**
-- Below 750 → **0 points**
+### Bonuses
+Each bonus adds another 1× of the base score: `roundMultiplier()` returns
+`1 + doubled + finalRound + underdog`, so any one bonus is 2×, two are 3×, all three 4×.
 
-### Last round
-The final question is worth ×2 (×3 with a successful Double Down), announced by a 5 s
-`final_round` phase. `applyDoubleDown(base, doubled, finalRound)` / `roundMultiplier()`.
+- **Double Down**: one use per game per player, submitted in Phase 2. Doubles any score, no minimum.
+- **Last round**: the final question, announced by a 5 s `final_round` phase.
+- **Final Chance Boost** (`underdogs` in code): see below.
 
-### Underdog Boost
+### Final Chance Boost
 On by default (`start_game.comebackBoost`). In the last `clamp(ceil(totalRounds/4), 2, 4)` rounds
 (`comebackFromRound`), the server snapshots last place (bottom two with 6+ players, ties included,
-3+ players required) into `GameState.underdogs` at the start of each round. Their round score is
-multiplied by **1.5** after Double Down. Recorded per round in `RoundResult.underdogs`.
+3+ players required) into `GameState.underdogs` at the start of each round. It adds 1× to their
+round score (2× on its own). Recorded per round in `RoundResult.underdogs`.
 
 ---
 
@@ -191,7 +190,7 @@ Four tables. All writes are non-blocking and happen at game end. See `docs/DATAB
 | `hosts` | On registration (before game) |
 | `games` | At game end |
 | `game_rounds` | At game end (batched) |
-| `custom_questions` | At game end — player mode and host mode only |
+| `custom_questions` | At game end: player mode and host mode only |
 
 `hosts` rows are swept to `active: false` after 24 hours on the next registration call.
 
@@ -201,13 +200,13 @@ Four tables. All writes are non-blocking and happen at game end. See `docs/DATAB
 
 No traditional auth. Security is token-based:
 
-- **Host token** — 32-char `crypto.randomBytes` (base64url) string generated at registration, stored in `localStorage` and in Supabase `hosts.host_token`. Required to join as host or rejoin after disconnect.
-- **Room code** — 4-letter consonant code (`crypto.randomInt`), checked for active uniqueness before generation.
-- **Deactivate** — `POST /api/room/[code]/deactivate` requires `{ hostToken }` matching the room's active `hosts` row.
-- **Host slot** — joining with the host's nickname always requires a valid, active host token (also when the host is disconnected).
-- **Local dev without Supabase** — with `SUPABASE_URL` unset, `next dev` issues room codes without a database, and the party server accepts hosts only when `DEV_ALLOW_UNVERIFIED_HOSTS=1`. Neither applies to production builds/deploys.
-- **Player session** — nickname + room code stored in `localStorage`. Rejoin is allowed within a 10-minute grace window after disconnect.
-- **Duplicate tab detection** — `BroadcastChannel` ping/pong on player page; server-side connection check on host page.
+- **Host token**: 32-char `crypto.randomBytes` (base64url) string generated at registration, stored in `localStorage` and in Supabase `hosts.host_token`. Required to join as host or rejoin after disconnect.
+- **Room code**: 4-letter consonant code (`crypto.randomInt`), checked for active uniqueness before generation.
+- **Deactivate**: `POST /api/room/[code]/deactivate` requires `{ hostToken }` matching the room's active `hosts` row.
+- **Host slot**: joining with the host's nickname always requires a valid, active host token (also when the host is disconnected).
+- **Local dev without Supabase**: with `SUPABASE_URL` unset, `next dev` issues room codes without a database, and the party server accepts hosts only when `DEV_ALLOW_UNVERIFIED_HOSTS=1`. Neither applies to production builds/deploys.
+- **Player session**: nickname + room code stored in `localStorage`. Rejoin is allowed within a 10-minute grace window after disconnect.
+- **Duplicate tab detection**: `BroadcastChannel` ping/pong on player page; server-side connection check on host page.
 
 ---
 
@@ -257,8 +256,8 @@ All design tokens in one place. Key colors:
 
 ## State Persistence
 
-- `localStorage` — host name, host token, host session (room code), player session (room code + nickname)
-- `sessionStorage` — game settings (numQuestions, timings, mode) saved on lock, restored on next game
-- Supabase — host records and completed game data
-- Durable Object storage — live game state (`room` key), so a deploy or eviction mid-game resumes where it left off; deleted once the room is empty and idle
-- Per-screen zoom — `consensus_zoom_tv` / `consensus_zoom_host` in `localStorage` (TV and host each keep their own size; `?zoom=150` on a URL sets it)
+- `localStorage`: host name, host token, host session (room code), player session (room code + nickname)
+- `sessionStorage`: game settings (numQuestions, timings, mode) saved on lock, restored on next game
+- Supabase: host records and completed game data
+- Durable Object storage: live game state (`room` key), so a deploy or eviction mid-game resumes where it left off; deleted once the room is empty and idle
+- Per-screen zoom: `consensus_zoom_tv` / `consensus_zoom_host` in `localStorage` (TV and host each keep their own size; `?zoom=150` on a URL sets it)

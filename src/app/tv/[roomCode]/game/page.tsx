@@ -8,7 +8,7 @@ import { useParty } from "@/lib/useParty";
 import { useCountdown } from "@/lib/useCountdown";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useAudio } from "@/lib/useAudio";
-import { DOUBLE_DOWN_THRESHOLD, FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER, pickUnderdogs } from "@/lib/scoring";
+import { FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER, pickUnderdogs } from "@/lib/scoring";
 import { podiumLayout } from "@/lib/podium";
 import { COUNTDOWN_MS, FINAL_INTRO_MS, introStepAt, type IntroStep } from "@/lib/timing";
 import type { GameState, PlayerScore } from "@/lib/types";
@@ -17,7 +17,7 @@ function joinNames(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} & ${names[names.length - 1]}`;
 }
 
-/** "Last round — double points" announcement before the final question. */
+/** "Last round: double points" announcement before the final question. */
 function FinalRoundIntro({ game, onStart }: { game: GameState; onStart?: () => void }) {
   const secsLeft = useCountdown(game.phaseEndsAt);
   const pct = Math.min(100, Math.max(0, 100 - (secsLeft * 1000 / FINAL_INTRO_MS) * 100));
@@ -53,9 +53,10 @@ function FinalRoundIntro({ game, onStart }: { game: GameState; onStart?: () => v
           🏁 Every point ×{FINAL_ROUND_MULTIPLIER}
         </span>
         <span className="rounded-full border-2 border-[#f6dc53]/50 bg-[#f6dc53]/10 px-6 py-2 text-2xl font-bold text-white">
-          ⚡ Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} ({DOUBLE_DOWN_THRESHOLD}+ pts)
+          ⚡ Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER}
         </span>
       </div>
+      <UnderdogCallout game={game} />
       <div className="w-[28rem] h-2 rounded-full bg-white/10 overflow-hidden mt-6">
         <div className="h-full bg-[#f6dc53]" style={{ width: `${pct}%` }} />
       </div>
@@ -75,14 +76,13 @@ function FinalRoundCallout({ game }: { game: GameState }) {
   );
 }
 
-/** TV callout while the Underdog Boost is live this round. */
+/** TV callout while the Final Chance Boost is live this round. */
 function UnderdogCallout({ game }: { game: GameState }) {
   if (game.underdogs.length === 0) return null;
-  const firstComebackRound = game.round === game.comebackFromRound;
   return (
     <div className="rounded-2xl border-2 border-[#ff9f43]/60 bg-[#ff9f43]/15 px-6 py-2">
       <p className="text-[#ffb870] text-2xl font-black">
-        🔥 {firstComebackRound ? "Comeback rounds! " : ""}Underdog Boost: {joinNames(game.underdogs)} ×{UNDERDOG_MULTIPLIER}
+        Final Chance Boost: {joinNames(game.underdogs)} {game.underdogs.length === 1 ? "gets" : "get"} {UNDERDOG_MULTIPLIER}× points
       </p>
     </div>
   );
@@ -189,7 +189,7 @@ function GameOverIntro({ onDone }: { onDone: () => void }) {
 const RULES = [
   { icon: "💬", color: "#7862FF", label: "Phase 1", title: "Answer", body: "Every round, answer the question honestly for yourself." },
   { icon: "🔮", color: "#4dd9d2", label: "Phase 2", title: "Predict", body: "Guess what the majority of the group answered." },
-  { icon: "⚡", color: "#f6dc53", label: "Bonus", title: "Double Down", body: `One Double Down per game: score ${DOUBLE_DOWN_THRESHOLD}+ for ×2 points (×${FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} in the last round) — fall short and you get 0!` },
+  { icon: "⚡", color: "#f6dc53", label: "Bonus", title: "Double Down", body: `Once per game, double your points for a round (×${FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} in the last round). Save it for a question you're sure about!` },
 ];
 
 function JumpWord({ word, color, delay = 0 }: { word: string; color: string; delay?: number }) {
@@ -439,8 +439,8 @@ function Phase1View({ game }: { game: GameState }) {
       {game.prompt!.type === "scale" && (
         <div className="w-full max-w-2xl mt-6 mb-4">
           <div className="flex justify-between mb-2 px-1">
-            <span className={`${t.textMuted} text-xl font-semibold`}>1 — {game.prompt!.labelLow ?? ""}</span>
-            <span className={`${t.textMuted} text-xl font-semibold`}>{game.prompt!.labelHigh ?? ""} — 10</span>
+            <span className={`${t.textMuted} text-xl font-semibold`}>1 · {game.prompt!.labelLow ?? ""}</span>
+            <span className={`${t.textMuted} text-xl font-semibold`}>{game.prompt!.labelHigh ?? ""} · 10</span>
           </div>
           <div className="h-3 bg-[#2a4a8a] rounded-full" />
         </div>
@@ -479,8 +479,8 @@ function Phase2View({ game }: { game: GameState }) {
       {game.prompt!.type === "scale" && (
         <div className="w-full max-w-2xl mt-6 mb-4">
           <div className="flex justify-between mb-2 px-1">
-            <span className={`${t.textMuted} text-xl font-semibold`}>1 — {game.prompt!.labelLow ?? ""}</span>
-            <span className={`${t.textMuted} text-xl font-semibold`}>{game.prompt!.labelHigh ?? ""} — 10</span>
+            <span className={`${t.textMuted} text-xl font-semibold`}>1 · {game.prompt!.labelLow ?? ""}</span>
+            <span className={`${t.textMuted} text-xl font-semibold`}>{game.prompt!.labelHigh ?? ""} · 10</span>
           </div>
           <div className="h-3 bg-[#2a4a8a] rounded-full" />
         </div>
@@ -652,7 +652,7 @@ function ResultFooter({ result }: { result: NonNullable<GameState["roundResult"]
       )}
       {boosted.length > 0 && (
         <div className="rounded-2xl border border-[#ff9f43]/50 bg-[#ff9f43]/10 px-5 py-3">
-          <p className="text-[#ffb870] text-sm uppercase tracking-widest mb-2">🔥 Underdog Boost</p>
+          <p className="text-[#ffb870] text-sm uppercase tracking-widest mb-2">Final Chance Boost</p>
           <p className="text-white font-semibold text-lg">
             {boosted.map((n) => `${n} +${result.scores[n]}`).join(" · ")}
           </p>
@@ -770,7 +770,7 @@ function LeaderboardRow({
         </span>
         {player.roundScore > 0 && (
           <span className={`${t.textTeal} font-bold text-lg`}>
-            {boosted && <span className="text-[#ffb870] mr-1" title={`Underdog Boost ×${UNDERDOG_MULTIPLIER}`}>🔥</span>}
+            {boosted && <span className="text-[#ffb870] text-sm font-black uppercase tracking-wide mr-2">Boost</span>}
             +{player.roundScore}
           </span>
         )}
@@ -830,14 +830,13 @@ function LeaderboardView({ game, title, onScoreTick }: { game: GameState; title:
 
       {game.phase === "leaderboard" && nextUnderdogs.length > 0 && (
         <p className="text-[#ffb870] text-center text-2xl font-black mt-2">
-          🔥 {game.round + 1 === game.comebackFromRound ? "Comeback rounds begin! " : ""}
-          {joinNames(nextUnderdogs)} {nextUnderdogs.length === 1 ? "gets" : "get"} ×{UNDERDOG_MULTIPLIER} next round
+          Final Chance Boost: {joinNames(nextUnderdogs)} {nextUnderdogs.length === 1 ? "gets" : "get"} {UNDERDOG_MULTIPLIER}× points next round
         </p>
       )}
       {game.phase === "leaderboard" && (
         game.round + 1 === game.totalRounds ? (
           <p className={`${t.textYellow} text-center text-2xl font-black mt-2 animate-pulse`}>
-            🏁 Up next: the last round — worth double points!
+            🏁 Up next: the last round, worth double points!
           </p>
         ) : (
           <p className={`${t.textFaint} text-center text-lg mt-2 animate-pulse`}>
@@ -1017,7 +1016,7 @@ function EndedView({ game }: { game: GameState }) {
         <p className={`${t.textTeal} text-2xl uppercase tracking-widest`}>Our Consensus</p>
       </div>
 
-      {/* Podium — shift down when no 4th/5th rows to fill the space */}
+      {/* Podium: shift down when no 4th/5th rows to fill the space */}
       <div className={`flex flex-col items-center${restPlayers.length === 0 ? " mt-12" : ""}`}>
         <div className="flex items-end justify-center gap-1">
           <div className="flex flex-col items-center w-40 min-w-0">
@@ -1103,7 +1102,7 @@ export default function TVGamePage() {
     setPrevPhase(currPhase);
     if (currPhase === "ended") {
       if (prevPhase === null) {
-        // page loaded already in ended state (e.g. refresh) — skip intro
+        // page loaded already in ended state (e.g. refresh): skip intro
         setEndedVisible(true);
       } else {
         setShowGameOver(true);

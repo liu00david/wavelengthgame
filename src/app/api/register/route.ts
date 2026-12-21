@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ roomCode: generateRoomCode(), hostToken });
   }
 
-  // Sweep rooms older than 1 day — abandoned sessions where the host never disconnected
+  // Sweep rooms older than 1 day: abandoned sessions where the host never disconnected
   // cleanly (no explicit disband, no party-server timeout). Time-based only.
   const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   await supabase

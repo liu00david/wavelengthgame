@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useBrowserStorage } from "@/lib/useBrowserStorage";
-import { FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER } from "@/lib/scoring";
+import { FINAL_ROUND_MULTIPLIER } from "@/lib/scoring";
 import type { RoundResult, PlayerScore } from "@/lib/types";
 
 type SummaryData = {
@@ -21,7 +21,7 @@ function typeLabel(type: string) {
 function typeColor(type: string) {
   if (type === "binary") return t.textCyan;
   if (type === "multiple_choice") return t.textPrimary;
-  return t.textYellow; // scale — distinct from binary's cyan
+  return t.textYellow; // scale: distinct from binary's cyan
 }
 
 function formatAnswer(answer: string | number, type: string): string {
@@ -157,15 +157,13 @@ export default function HostSummaryPage() {
                               <span className={`${t.textMuted} text-xs ml-2`}>
                                 predicted <span className="text-white font-semibold">{String(pred)}</span>
                                 {wager && (
-                                  <span className={`${pts > 0 ? t.textYellow : "text-[#c94f7a]"} font-bold ml-1`}>
-                                    ⚡{pts > 0 ? `${round.finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2}×` : "missed"}
-                                  </span>
+                                  <span className={`${t.textYellow} font-bold ml-1`}>⚡Double Down</span>
                                 )}
-                                {boosted && <span className="text-[#ffb870] font-bold ml-1">🔥{UNDERDOG_MULTIPLIER}×</span>}
+                                {boosted && <span className="text-[#ffb870] font-bold ml-1">Boost</span>}
                               </span>
                             )}
                             <span className={`font-black text-sm ml-2 w-14 text-right ${pts > 0 ? t.textTeal : t.textFaint}`}>
-                              {pts > 0 ? `+${pts}` : "—"}
+                              {pts > 0 ? `+${pts}` : "0"}
                             </span>
                           </div>
                         );

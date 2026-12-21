@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /**
- * Game color palette — matches src/lib/theme.ts
+ * Game color palette: matches src/lib/theme.ts
  * Edit both files together when changing the palette.
  */
 :root {

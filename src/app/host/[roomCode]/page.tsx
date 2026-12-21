@@ -96,8 +96,8 @@ function parseCSV(raw: string): ParsedRow[] {
       if (text.length > 60) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: question too long (max 60 chars)` };
       const labelLow = cols[6]?.trim() || undefined;
       const labelHigh = cols[7]?.trim() || undefined;
-      if (labelLow && labelLow.length > 15) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: low label too long (max 15 chars) — "${labelLow}"` };
-      if (labelHigh && labelHigh.length > 15) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: high label too long (max 15 chars) — "${labelHigh}"` };
+      if (labelLow && labelLow.length > 15) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: low label too long (max 15 chars): "${labelLow}"` };
+      if (labelHigh && labelHigh.length > 15) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: high label too long (max 15 chars): "${labelHigh}"` };
       return { ok: true as const, prompt: { id, text, type: "scale", ...(labelLow ? { labelLow } : {}), ...(labelHigh ? { labelHigh } : {}) } };
     }
 
@@ -108,13 +108,13 @@ function parseCSV(raw: string): ParsedRow[] {
       const options = [cols[2], cols[3], cols[4], cols[5]].filter((o) => o && o.trim().length > 0);
       if (options.length < 2) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: multiple choice needs at least 2 options (cols 3–6)` };
       const longOpt = options.find((o) => o.length > 25);
-      if (longOpt) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: option too long (max 25 chars) — "${longOpt}"` };
+      if (longOpt) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: option too long (max 25 chars): "${longOpt}"` };
       const dupes = options.filter((o, i) => options.indexOf(o) !== i);
       if (dupes.length > 0) return { ok: false as const, line: lineNum, error: `Row ${lineNum}: duplicate options "${dupes[0]}"` };
       return { ok: true as const, prompt: { id, text, type: "multiple_choice", options } };
     }
 
-    return { ok: false as const, line: lineNum, error: `Row ${lineNum}: unknown type "${cols[0]}" — use binary, scale, or mc` };
+    return { ok: false as const, line: lineNum, error: `Row ${lineNum}: unknown type "${cols[0]}". Use binary, scale, or mc` };
   });
 }
 
@@ -256,7 +256,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
     : "Import";
 
   const [aiCopied, setAiCopied] = useState(false);
-  const aiPrompt = `Generate a CSV list of trivia/social questions for the game Consensus. Format: one question per line, no header row, columns are: type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh. Rules: type must be binary, scale, or mc. text must be under 60 characters. Binary questions are simple Yes/No questions and take no custom options or labels; leave all option and label columns completely blank. For mc, provide exactly 4 options (opt1–opt4) and leave label columns blank. For scale, leave opt columns blank, but optionally add labelLow and labelHigh (max 15 chars each). For binary and mc, leave labelLow/labelHigh blank. Each line must have the right number of commas. Examples:\nbinary,Can you swim?,,,,,,,\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain,,\n\nGenerate 10 questions with the theme/audience: [YOUR THEME HERE]. Output as plain text only — no markdown, no code blocks, no explanation.`;
+  const aiPrompt = `Generate a CSV list of trivia/social questions for the game Consensus. Format: one question per line, no header row, columns are: type, text, opt1, opt2, opt3, opt4, labelLow, labelHigh. Rules: type must be binary, scale, or mc. text must be under 60 characters. Binary questions are simple Yes/No questions and take no custom options or labels; leave all option and label columns completely blank. For mc, provide exactly 4 options (opt1–opt4) and leave label columns blank. For scale, leave opt columns blank, but optionally add labelLow and labelHigh (max 15 chars each). For binary and mc, leave labelLow/labelHigh blank. Each line must have the right number of commas. Examples:\nbinary,Can you swim?,,,,,,,\nscale,How spicy do you like food?,,,,,Mild,Nuclear\nmc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain,,\n\nGenerate 10 questions with the theme/audience: [YOUR THEME HERE]. Output as plain text only: no markdown, no code blocks, no explanation.`;
 
   function handleCopyAiPrompt() {
     navigator.clipboard.writeText(aiPrompt).then(() => {
@@ -272,10 +272,10 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
         <p className={`${t.textFaint} text-xs mb-2`}>Types: <code>binary</code> · <code>scale</code> · <code>mc</code></p>
         <div className={`bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-2 flex flex-col gap-1`}>
           <p className={`${t.textMuted} text-xs font-bold mb-0.5`}>Rules</p>
-          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">Question text</span> — max 60 chars</p>
-          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">binary</span> — just type + text, no other columns</p>
-          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">scale</span> — type + text, skip 4 opt cols, then optional low/high labels (max 15 chars each)</p>
-          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">mc</span> — type + text + exactly 4 options (no duplicates)</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">Question text</span>: max 60 chars</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">binary</span>: just type + text, no other columns</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">scale</span>: type + text, skip 4 opt cols, then optional low/high labels (max 15 chars each)</p>
+          <p className={`${t.textFaint} text-xs`}><span className="text-white/60">mc</span>: type + text + exactly 4 options (no duplicates)</p>
         </div>
       </div>
       <button onClick={() => setRaw(TEMPLATE)}
@@ -332,7 +332,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
 
       {overflowCount > 0 && (
         <p className={`${t.textYellow} text-xs`}>
-          {overflowCount} question{overflowCount !== 1 ? "s" : ""} discarded — queue was full
+          {overflowCount} question{overflowCount !== 1 ? "s" : ""} discarded (queue was full)
         </p>
       )}
       <div className="flex gap-2">
@@ -347,7 +347,7 @@ mc,Best pizza topping?,Pepperoni,Mushrooms,Pineapple,Plain`;
       </div>
 
       <div className={`mt-1 bg-[#0a1a40] border border-[#2a4a8a] rounded-lg px-3 py-2 flex items-center justify-between gap-3`}>
-        <p className={`${t.textFaint} text-xs`}>Generate with AI — copy prompt into ChatGPT/Claude, fill in your theme</p>
+        <p className={`${t.textFaint} text-xs`}>Generate with AI: copy prompt into ChatGPT/Claude, fill in your theme</p>
         <button onClick={handleCopyAiPrompt}
           className={`shrink-0 px-3 py-1 rounded-lg text-xs font-bold transition-all ${aiCopied ? "bg-green-600/30 text-green-400 border border-green-600/40" : `${t.btnGhost}`}`}>
           {aiCopied ? "Copied!" : "Copy prompt"}
@@ -448,7 +448,7 @@ function HostQuestionPanel({ needed, questions, onAdd, onDelete, onClear, random
 function HostContent({ roomCode }: { roomCode: string }) {
   const router = useRouter();
 
-  // Game settings — restore from last game if available
+  // Game settings: restore from last game if available
   const [numQuestions, setNumQuestions] = useState(() => parseInt(typeof window !== "undefined" ? sessionStorage.getItem(`${roomCode}_numQ`) ?? "" : "") || 10);
   const [phase1Time, setPhase1Time] = useState(() => parseInt(typeof window !== "undefined" ? sessionStorage.getItem(`${roomCode}_p1t`) ?? "" : "") || 20);
   const [phase2Time, setPhase2Time] = useState(() => parseInt(typeof window !== "undefined" ? sessionStorage.getItem(`${roomCode}_p2t`) ?? "" : "") || 30);
@@ -501,7 +501,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
           router.replace("/register");
           return;
         }
-        // Server restarted and lost state — re-join as host
+        // Server restarted and lost state: re-join as host
         localStorage.setItem(HOST_SESSION_KEY, JSON.stringify({ roomCode }));
         send({ type: "join", nickname: hostName, isHost: true, hostToken });
       }
@@ -707,7 +707,7 @@ function HostContent({ roomCode }: { roomCode: string }) {
             <span className={`${t.textMuted} text-sm animate-pulse`}>Waiting for players...</span>
           </div>
           {nonHostPlayers.length === 0 ? (
-            <p className={`${t.textMuted} text-center text-xl py-8`}>No players yet — share the room code!</p>
+            <p className={`${t.textMuted} text-center text-xl py-8`}>No players yet. Share the room code!</p>
           ) : (
             <div className="flex flex-wrap gap-4">
               {nonHostPlayers.map((player) => (
@@ -779,18 +779,18 @@ function HostContent({ roomCode }: { roomCode: string }) {
               </div>
             )}
             <div className="flex items-start gap-3">
-              <span className="text-white text-sm font-medium whitespace-nowrap w-24 shrink-0 pt-0.5">Comeback</span>
+              <span className="text-white text-sm font-medium whitespace-nowrap w-24 shrink-0 pt-0.5">Final Chance</span>
               <button
                 role="switch"
                 aria-checked={comebackBoost}
-                aria-label="Underdog Boost"
+                aria-label="Final Chance Boost"
                 onClick={() => setComebackBoost((v) => !v)}
                 className={`w-10 h-6 rounded-full transition-colors relative shrink-0 ${comebackBoost ? "bg-[#7862FF]" : "bg-[#2a4a8a]"}`}
               >
                 <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${comebackBoost ? "translate-x-4" : "translate-x-0"}`} />
               </button>
               <p className={`${t.textFaint} text-xs leading-snug`}>
-                🔥 <span className="text-white font-semibold">Underdog Boost</span> — in the final rounds, last place earns ×{UNDERDOG_MULTIPLIER} points (bottom two with 6+ players)
+                <span className="text-white font-semibold">Final Chance Boost</span> - gives the last place players {UNDERDOG_MULTIPLIER}× points automatically
               </p>
             </div>
           </div>

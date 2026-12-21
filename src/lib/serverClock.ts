@@ -2,7 +2,7 @@
 // server's time; we keep the difference so countdowns run on the server's clock, not the device's.
 //
 // serverNow − receivedAt = (true offset) − (network delay), so the largest recent sample is the
-// one with the least delay — the best estimate. A short window lets a corrected device clock
+// one with the least delay: the best estimate. A short window lets a corrected device clock
 // (e.g. an NTP adjustment mid-game) take over again.
 
 const WINDOW = 10;

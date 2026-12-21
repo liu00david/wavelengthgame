@@ -59,7 +59,7 @@ function PlayContent({ roomCode }: { roomCode: string }) {
         setHostActive(true);
       }
       if (msg.type === "room_not_found") {
-        // Room truly gone (server restarted) — clear session and show error
+        // Room truly gone (server restarted): clear session and show error
         localStorage.removeItem(PLAYER_SESSION_KEY);
         setRoomNotFound(true);
       }
@@ -94,7 +94,7 @@ function PlayContent({ roomCode }: { roomCode: string }) {
         if ("wakeLock" in navigator) {
           wakeLock = await navigator.wakeLock.request("screen");
         }
-      } catch { /* not supported or denied — ignore */ }
+      } catch { /* not supported or denied, ignore */ }
     }
     requestWakeLock();
     // Re-acquire on visibility change (wake lock releases when page is hidden)
@@ -140,13 +140,13 @@ function PlayContent({ roomCode }: { roomCode: string }) {
       const data = await res.json() as { exists: boolean; inProgress: boolean; playerNicknames: string[] };
       if (data.inProgress && !data.playerNicknames.some((n) => n.toLowerCase() === name.toLowerCase())) {
         setPendingNickname("");
-        setNicknameError("Game in progress — only existing players can rejoin.");
+        setNicknameError("Game in progress. Only existing players can rejoin.");
         return;
       }
-    } catch { /* network error — let server handle it */ }
+    } catch { /* network error: let server handle it */ }
     nicknameRef.current = name;
     sendMsg({ type: "join", nickname: name });
-    // Do NOT set nickname or localStorage yet — wait for server `connected`
+    // Do NOT set nickname or localStorage yet: wait for server `connected`
     // Safety timeout: if no response in 5s, un-stick the button
     setTimeout(() => {
       setPendingNickname((p) => p === name ? "" : p);

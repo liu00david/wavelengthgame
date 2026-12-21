@@ -97,15 +97,15 @@ test("invalid host questions are rejected with an error and the room unlocks", a
   assert.equal(h.lobby().locked, false);
 });
 
-test("a full game: Double Down rule, Underdog Boost in the final rounds, history at the end", async () => {
+test("a full game: Double Down, Final Chance Boost and the last round add up, history at the end", async () => {
   const names = ["ann", "bob", "cat", "dan"];
   const h = await withPlayers(names);
   await startHostGame(h, binaryPrompts(5));
   assert.equal(h.game().comebackFromRound, 4);
-  assert.deepEqual(h.game().underdogs, [], "no boost before the comeback window");
+  assert.deepEqual(h.game().underdogs, [], "no boost before the final rounds");
 
-  // Rounds 1–3: dan always guesses 0 (scores 0); bob's Double Down misses in round 1
-  let scores = await playBinaryRound(h, names, { ann: 4, bob: 3, cat: 4, dan: 0 }, ["bob"]);
+  // Round 1: cat's Double Down doubles a 500 (no minimum score); bob and dan score 0
+  let scores = await playBinaryRound(h, names, { ann: 4, bob: 2, cat: 3, dan: 0 }, ["cat"]);
   assert.deepEqual(scores, { ann: 1000, bob: 0, cat: 1000, dan: 0 });
   for (let r = 2; r <= 3; r++) {
     await h.send("host", { type: "next_round" }); // phase3 -> leaderboard
@@ -114,7 +114,7 @@ test("a full game: Double Down rule, Underdog Boost in the final rounds, history
     await playBinaryRound(h, names, { ann: 4, bob: 4, cat: 4, dan: 0 });
   }
 
-  // Round 4: dan is last and gets x1.5; Double Down stacks to x3
+  // Round 4: dan is last and boosted; boost + Double Down = 1× + 1× + 1×
   await h.send("host", { type: "next_round" });
   await h.send("host", { type: "next_round" });
   assert.deepEqual(h.game().underdogs, ["dan"]);
@@ -124,23 +124,23 @@ test("a full game: Double Down rule, Underdog Boost in the final rounds, history
   assert.deepEqual(h.game().roundResult!.underdogs, ["dan"]);
   assert.equal(h.game().doubleDownUsed.includes("dan"), true);
 
-  // Round 5 is the last: first the "last round — double points" screen, then the question
+  // Round 5 is the last: first the "last round, double points" screen, then the question
   await h.send("host", { type: "next_round" });
   await h.send("host", { type: "next_round" });
   assert.equal(h.game().phase, "final_round");
   assert.equal(h.game().round, 5);
   assert.equal(h.game().prompt, null, "question stays hidden during the announcement");
   assert.equal(h.game().phaseEndsAt, h.io.time + FINAL_INTRO_MS);
+  // bob and dan are tied for last (3000): both boosted, already known during the announcement
+  assert.deepEqual(h.game().underdogs, ["bob", "dan"]);
   h.advance(FINAL_INTRO_MS);
   assert.equal(h.game().phase, "phase1");
-  // bob and dan are tied for last (3000) — both boosted
   assert.deepEqual(h.game().underdogs, ["bob", "dan"]);
-  // ann saved her Double Down: ×3 in the final round (not ×2 × ×2); cat is off by one: 500 × 2
-  scores = await playBinaryRound(h, names, { ann: 4, bob: 4, cat: 3, dan: 4 }, ["ann", "dan"]);
-  assert.equal(scores.ann, 3000, "final-round Double Down pays ×3");
-  assert.equal(scores.cat, 1000, "final round doubles everyone");
-  assert.equal(scores.bob, 3000, "final ×2, Underdog ×1.5");
-  assert.equal(scores.dan, 3000, "a second Double Down is ignored");
+  scores = await playBinaryRound(h, names, { ann: 4, bob: 4, cat: 3, dan: 4 }, ["ann", "bob", "dan"]);
+  assert.equal(scores.ann, 3000, "last round + Double Down: ×3");
+  assert.equal(scores.bob, 4000, "last round + Double Down + boost: ×4");
+  assert.equal(scores.cat, 1000, "last round doubles everyone: 500 × 2");
+  assert.equal(scores.dan, 3000, "a second Double Down is ignored: last round + boost, ×3");
   assert.equal(h.game().roundResult!.finalRound, true);
 
   await h.send("host", { type: "next_round" }); // last round -> ended
@@ -148,13 +148,13 @@ test("a full game: Double Down rule, Underdog Boost in the final rounds, history
   assert.equal(end.phase, "ended");
   assert.equal(end.history.length, 5);
   assert.deepEqual(end.history.map((r) => r.finalRound), [false, false, false, false, true]);
-  assert.deepEqual(end.leaderboard.map((p) => [p.nickname, p.total]), [["ann", 7000], ["bob", 6000], ["dan", 6000], ["cat", 5000]]);
-  assert.deepEqual(end.leaderboard.map((p) => p.rank), [1, 2, 2, 4]);
+  assert.deepEqual(end.leaderboard.map((p) => [p.nickname, p.total]), [["ann", 7000], ["bob", 7000], ["dan", 6000], ["cat", 5000]]);
+  assert.deepEqual(end.leaderboard.map((p) => p.rank), [1, 1, 3, 4]);
   assert.equal(h.io.ended.length, 1);
   assert.equal(h.io.ended[0].customQuestions.length, 5);
 });
 
-test("the Underdog Boost can be switched off", async () => {
+test("the Final Chance Boost can be switched off", async () => {
   const names = ["ann", "bob", "cat"];
   const h = await withPlayers(names);
   await startHostGame(h, binaryPrompts(5), { comebackBoost: false });

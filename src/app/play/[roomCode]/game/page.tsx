@@ -6,29 +6,29 @@ import { useParty } from "@/lib/useParty";
 import { useCountdown } from "@/lib/useCountdown";
 import { t, resolveAvatarColor, resolveEmoji } from "@/lib/theme";
 import { useAudio } from "@/lib/useAudio";
-import { DOUBLE_DOWN_THRESHOLD, FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER, FINAL_ROUND_MULTIPLIER, UNDERDOG_MULTIPLIER, roundMultiplier } from "@/lib/scoring";
+import { DOUBLE_DOWN_MULTIPLIER, UNDERDOG_MULTIPLIER, roundMultiplier } from "@/lib/scoring";
 import { countdownDigit } from "@/lib/timing";
 import { podiumLayout } from "@/lib/podium";
 import type { GameState, PlayerScore } from "@/lib/types";
 
 // ---- Last-round banner (final question: double points) ----
-function FinalRoundBanner({ canDoubleDown }: { canDoubleDown: boolean }) {
+function FinalRoundBanner({ doubleDownPays }: { doubleDownPays: number | null }) {
   return (
     <div className="mx-5 mt-4 rounded-2xl border-2 border-[#f6dc53]/60 bg-[#f6dc53]/10 px-4 py-3 text-center">
       <p className="text-[#f6dc53] text-lg font-black">🏁 Last round: double points</p>
-      {canDoubleDown && (
-        <p className="text-[#f6dc53]/80 text-sm mt-0.5">Your Double Down pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round</p>
+      {doubleDownPays !== null && (
+        <p className="text-[#f6dc53]/80 text-sm mt-0.5">Your Double Down pays ×{doubleDownPays} this round</p>
       )}
     </div>
   );
 }
 
-// ---- Underdog Boost banner (shown only to the boosted player) ----
+// ---- Final Chance Boost banner (shown only to the boosted player) ----
 function UnderdogBanner() {
   return (
     <div className="mx-5 mt-4 rounded-2xl border-2 border-[#ff9f43]/60 bg-[#ff9f43]/15 px-4 py-3 text-center">
-      <p className="text-[#ffb870] text-lg font-black">🔥 Underdog Boost: ×{UNDERDOG_MULTIPLIER} points this round</p>
-      <p className="text-[#ffd9b0] text-sm mt-0.5">You&apos;re in last place, so every point counts extra. Go get &apos;em!</p>
+      <p className="text-[#ffb870] text-lg font-black">Final Chance Boost: {UNDERDOG_MULTIPLIER}× points this round</p>
+      <p className="text-[#ffd9b0] text-sm mt-0.5">You&apos;re in last place, so it&apos;s on automatically.</p>
     </div>
   );
 }
@@ -199,7 +199,8 @@ function MultipleChoicePrediction({ options, onSubmit, disabled }: { options: st
 }
 
 // ---- Double Down Toggle ----
-function DoubleDownToggle({ active, onToggle, disabled, finalRound }: { active: boolean; onToggle: () => void; disabled: boolean; finalRound: boolean }) {
+/** multiplier: this player's total for the round with Double Down on (2×, or more with other bonuses). */
+function DoubleDownToggle({ active, onToggle, disabled, multiplier }: { active: boolean; onToggle: () => void; disabled: boolean; multiplier: number }) {
   return (
     <button onClick={onToggle} disabled={disabled}
       className={`w-full py-4 rounded-2xl font-black text-xl transition-all active:scale-95 shadow border-2 ${
@@ -209,14 +210,14 @@ function DoubleDownToggle({ active, onToggle, disabled, finalRound }: { active: 
         <>
           Double Down On!
           <p className="text-[#f6dc53]/70 text-sm font-semibold mt-0.5">
-            {DOUBLE_DOWN_THRESHOLD}+ pts pays ×{finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2} · anything less scores 0
+            Your points this round ×{multiplier}
           </p>
         </>
       ) : (
         <>
           Enable Double Down?
           <p className={`text-sm font-semibold mt-0.5 ${disabled ? "" : "text-[#7a96c8]/70"}`}>
-            {finalRound ? `One time use · ×${FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round` : "One Time Use"}
+            {multiplier === DOUBLE_DOWN_MULTIPLIER ? `One time use · ×${multiplier} points` : `One time use · ×${multiplier} this round`}
           </p>
         </>
       )}
@@ -314,6 +315,7 @@ function Phase2View({ game, nickname, onSubmit, submitted, onTick }: {
 }) {
   const countdown = useCountdown(game.phaseEndsAt);
   const [doubleDown, setDoubleDown] = useState(false);
+  const ddMultiplier = roundMultiplier({ doubled: true, finalRound: game.round === game.totalRounds, underdog: game.underdogs.includes(nickname) });
   const prompt = game.prompt!;
   const totalTime = game.phase2Duration;
   const frozenSecs = game.paused ? (game.pausedTimeRemaining ?? 0) / 1000 : countdown;
@@ -367,20 +369,20 @@ function Phase2View({ game, nickname, onSubmit, submitted, onTick }: {
       {prompt.type === "binary" && (
         <div className="flex flex-col gap-4 items-center">
           <BinaryPrediction N={game.phase1AnsweredCount || game.N} onSubmit={(v) => handleSubmit(v)} disabled={submitted} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} multiplier={ddMultiplier} />}
         </div>
       )}
       {prompt.type === "multiple_choice" && (
         <div className="flex flex-col gap-4 items-center">
           <MultipleChoicePrediction options={prompt.options!} onSubmit={(v) => handleSubmit(v)} disabled={submitted} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} multiplier={ddMultiplier} />}
         </div>
       )}
       {prompt.type === "scale" && (
         <div className="flex flex-col gap-4 items-center">
           <ScaleInput onSubmit={(v) => handleSubmit(v)} disabled={submitted} step={0.1} min={1} max={10}
             labelLow={prompt.labelLow} labelHigh={prompt.labelHigh} />
-          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} finalRound={game.round === game.totalRounds} />}
+          {canDoubleDown && <DoubleDownToggle active={doubleDown} onToggle={() => setDoubleDown((d) => !d)} disabled={submitted} multiplier={ddMultiplier} />}
         </div>
       )}
     </div>
@@ -401,7 +403,9 @@ function Phase3View({ game, nickname }: { game: GameState; nickname: string }) {
   const prompt = result.prompt;
 
   // Undo the multipliers to grade the prediction itself
-  const baseScore = myScore / roundMultiplier({ doubled, finalRound, underdog: boosted });
+  const multiplier = roundMultiplier({ doubled, finalRound, underdog: boosted });
+  const baseScore = myScore / multiplier;
+  const bonuses = [doubled && "Double Down", finalRound && "Last round", boosted && "Final Chance Boost"].filter(Boolean);
 
   const perfect = isPerfect(myPrediction, result.actualResult, prompt.type);
   const tier = perfect ? "PERFECT" : tierLabel(baseScore > 0 ? baseScore : myScore);
@@ -421,23 +425,16 @@ function Phase3View({ game, nickname }: { game: GameState; nickname: string }) {
         <p className={`text-2xl font-bold mt-2 ${color}`}>{tier}</p>
       </div>
 
-      {doubled && (
-        <div className={`px-4 py-3 rounded-xl w-full ${myScore > 0 ? "bg-[#f6dc53]/20 border border-[#f6dc53]/30" : "bg-[#9a3558]/20 border border-[#9a3558]/30"}`}>
-          {myScore > 0
-            ? <p className={`${t.textYellow} font-bold text-lg`}>Double Down PAID OFF! {finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2}× points</p>
-            : <p className={`${t.textRed} font-bold text-lg`}>Double Down missed ({DOUBLE_DOWN_THRESHOLD}+ needed) — 0 points</p>}
-        </div>
-      )}
-
-      {finalRound && !doubled && myScore > 0 && (
-        <div className="px-4 py-3 rounded-xl w-full bg-[#f6dc53]/15 border border-[#f6dc53]/30">
-          <p className={`${t.textYellow} font-bold text-lg`}>🏁 Last round: ×{FINAL_ROUND_MULTIPLIER} points</p>
-        </div>
-      )}
-
-      {boosted && myScore > 0 && (
-        <div className="px-4 py-3 rounded-xl w-full bg-[#ff9f43]/15 border border-[#ff9f43]/40">
-          <p className="text-[#ffb870] font-bold text-lg">🔥 Underdog Boost ×{UNDERDOG_MULTIPLIER} applied</p>
+      {multiplier > 1 && (
+        <div className={`px-4 py-3 rounded-xl w-full ${myScore > 0 ? "bg-[#f6dc53]/15 border border-[#f6dc53]/30" : `${t.bgSurface} border ${t.borderSurface}`}`}>
+          {myScore > 0 ? (
+            <>
+              <p className={`${t.textYellow} font-bold text-lg`}>{multiplier}× points!</p>
+              <p className="text-[#f6dc53]/80 text-sm mt-0.5">{baseScore} pts × {multiplier}: {bonuses.join(" + ")}</p>
+            </>
+          ) : (
+            <p className={`${t.textMuted} font-semibold text-base`}>{bonuses.join(" + ")} on, but this round scored 0</p>
+          )}
         </div>
       )}
 
@@ -818,7 +815,7 @@ function QuestionSubmissionView({ onSubmit, isFull }: { onSubmit: (q: { text: st
 
       {submittedCount > 0 && (
         <p className={`${t.textMuted} text-base text-center`}>
-          You&apos;ve submitted <span className="text-white font-bold">{submittedCount}</span> question{submittedCount === 1 ? "" : "s"} — submit more!
+          You&apos;ve submitted <span className="text-white font-bold">{submittedCount}</span> question{submittedCount === 1 ? "" : "s"}. Submit more!
         </p>
       )}
 
@@ -1073,7 +1070,7 @@ function PlayGameContent() {
   if (!nickname) {
     return (
       <div className={`flex flex-col items-center justify-center min-h-screen ${t.bgPage} text-white gap-4 px-6`}>
-        <p className={`${t.textMuted} text-lg`}>Session not found — please rejoin.</p>
+        <p className={`${t.textMuted} text-lg`}>Session not found. Please rejoin.</p>
         <button onClick={() => router.replace(`/play/${roomCode}`)} className={`px-5 py-3 ${t.btnYellow} rounded-xl text-lg`}>
           Rejoin
         </button>
@@ -1091,7 +1088,11 @@ function PlayGameContent() {
     ? phase1Submitted || gameState.answeredNicknames.includes(nickname)
     : gameState.phase1AnsweredNicknames.includes(nickname);
   const answeredPhase2 = phase2Submitted || (phase === "phase2" && gameState.answeredNicknames.includes(nickname));
-  const isUnderdog = (phase === "phase1" || phase === "phase2") && (gameState.underdogs ?? []).includes(nickname);
+  const isUnderdog = (phase === "final_round" || phase === "phase1" || phase === "phase2") && (gameState.underdogs ?? []).includes(nickname);
+  // What a Double Down would pay this round for this player (null once it's used)
+  const doubleDownPays = gameState.doubleDownUsed.includes(nickname)
+    ? null
+    : roundMultiplier({ doubled: true, finalRound: gameState.round === gameState.totalRounds, underdog: isUnderdog });
   const isFinalQuestion = (phase === "phase1" || phase === "phase2") && gameState.round === gameState.totalRounds;
   const myLobbyEmoji = lobbyState?.players.find((p) => p.nickname === nickname)?.emoji;
 
@@ -1122,13 +1123,13 @@ function PlayGameContent() {
       {/* Phase banner */}
       {(phase === "phase1" || phase === "phase2") && (
         <div className={`w-full text-center py-3 text-2xl font-black uppercase tracking-widest transition-colors duration-500 ${phase === "phase1" ? "bg-[#7862FF]/20 text-[#a99dff]" : "bg-[#25a59f]/25 text-[#4dd9d2]"}`}>
-          {phase === "phase1" ? "Phase 1 — Answer" : "Phase 2 — Predict"}
+          {phase === "phase1" ? "Phase 1: Answer" : "Phase 2: Predict"}
         </div>
       )}
 
-      {/* Content — mobile-width constrained */}
+      {/* Content: mobile-width constrained */}
       <div className="pb-8 max-w-md mx-auto w-full">
-        {isFinalQuestion && <FinalRoundBanner canDoubleDown={!gameState.doubleDownUsed.includes(nickname)} />}
+        {isFinalQuestion && <FinalRoundBanner doubleDownPays={doubleDownPays} />}
         {isUnderdog && <UnderdogBanner />}
         {phase === "question_submission" && (
           <QuestionSubmissionView
@@ -1168,8 +1169,8 @@ function PlayGameContent() {
             <span className="text-7xl">🏁</span>
             <p className="text-5xl font-black text-white leading-tight">Last round!</p>
             <p className={`${t.textYellow} text-3xl font-black`}>Worth double points</p>
-            {!gameState.doubleDownUsed.includes(nickname) && (
-              <p className="text-[#f6dc53]/80 text-lg mt-2">⚡ You still have your Double Down: it pays ×{FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER} this round</p>
+            {doubleDownPays !== null && (
+              <p className="text-[#f6dc53]/80 text-lg mt-2">⚡ You still have your Double Down: it pays ×{doubleDownPays} this round</p>
             )}
           </div>
         )}

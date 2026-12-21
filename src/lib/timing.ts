@@ -3,7 +3,7 @@
 /** Rules slides + "Ready to read the room?" + 3‑2‑1 before round 1. */
 export const COUNTDOWN_MS = 13_600;
 
-/** "Last round — double points" announcement before the final question. */
+/** "Last round: double points" announcement before the final question. */
 export const FINAL_INTRO_MS = 5_000;
 
 /**

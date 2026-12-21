@@ -20,7 +20,7 @@ function setMutedGlobal(muted: boolean) {
 }
 
 // =============================================================================
-// TUNING GUIDE — every number you might want to tweak
+// TUNING GUIDE: every number you might want to tweak
 // =============================================================================
 //
 // MASTER VOLUME
@@ -28,16 +28,16 @@ function setMutedGlobal(muted: boolean) {
 //
 // ONE-SHOT SOUNDS  (synthesized via Web Audio API)
 //   tone(ctx, dest, freq, type, startTime, duration, gainPeak, fadeIn, fadeOut)
-//     freq      — Hz. C4=262, E4=330, G4=392, A4=440, C5=523, G5=784, C6=1046
-//     type      — "sine" (smooth) | "triangle" (bright) | "square" (harsh) | "sawtooth" (buzzy)
-//     gainPeak  — volume 0–1 for this note
+//     freq: Hz. C4=262, E4=330, G4=392, A4=440, C5=523, G5=784, C6=1046
+//     type: "sine" (smooth) | "triangle" (bright) | "square" (harsh) | "sawtooth" (buzzy)
+//     gainPeak: volume 0–1 for this note
 //   noise(ctx, dest, startTime, duration, gainPeak, filterFreq)
-//     filterFreq — Hz highpass cutoff: low (~500) = thuddy, high (~6000) = hissy
+//     filterFreq: Hz highpass cutoff: low (~500) = thuddy, high (~6000) = hissy
 //
 // TIMER TICK  (playTimerTick)
 //   freq = 600 + urgency*600  → 600–1200 Hz across the 5s window
 //
-// MUSIC LOOPS — MP3 files in /public
+// MUSIC LOOPS: MP3 files in /public
 //   lobby_music               → /lobby_music.mp3   (also used for phase2)
 //   phase1_music              → /phase1_music.mp3
 //   question_submission_music → /question_submission_music.mp3
@@ -172,7 +172,7 @@ function playCountdownDigit(ctx: AudioContext, digit: 1 | 2 | 3) {
   noise(ctx, dest,           t,        0.08, 0.08, 4000);
 }
 
-// Subtle "answer received" pop for the TV screen — one per incoming answer
+// Subtle "answer received" pop for the TV screen, one per incoming answer
 function playAnswerIn(ctx: AudioContext) {
   const dest = masterGain(ctx);
   const t = ctx.currentTime;
@@ -263,7 +263,7 @@ function startMp3Loop(ctx: AudioContext, url: string): MusicLoop {
   }
 
   // When the AudioContext resumes after a suspension (e.g. tab backgrounded on mobile),
-  // the source node may have been silently killed — respawn it.
+  // the source node may have been silently killed, so respawn it.
   const onStateChange = () => {
     if (ctx.state === "running" && !stopped && source === null && decoded !== null) {
       spawnSource();
@@ -279,7 +279,7 @@ function startMp3Loop(ctx: AudioContext, url: string): MusicLoop {
       if (stopped) return;
       runWhenResumed(spawnSource);
     })
-    .catch(() => { /* file missing — silent fallback */ });
+    .catch(() => { /* file missing: silent fallback */ });
 
   return {
     stop: () => {
@@ -305,7 +305,7 @@ function playMp3Once(ctx: AudioContext, url: string) {
         src.start();
       });
     })
-    .catch(() => { /* file missing — silent fallback */ });
+    .catch(() => { /* file missing: silent fallback */ });
 }
 
 function startLobbyMusic(ctx: AudioContext): MusicLoop {
@@ -354,7 +354,7 @@ const SESSION_AUDIO_KEY = "tv_audio_started";
 
 function getAudioStarted(): boolean {
   if (typeof window === "undefined") return false;
-  // Check sessionStorage first — survives hard navigations (window.location.href)
+  // Check sessionStorage first: survives hard navigations (window.location.href)
   // within the same tab but not across new tabs/windows.
   try { if (sessionStorage.getItem(SESSION_AUDIO_KEY) === "1") return true; } catch { /* private browsing */ }
   const w = window as typeof window & { __audioStarted?: boolean };
@@ -428,7 +428,7 @@ export function useAudio() {
     if (!ctx) return;
 
     // For loop events the deferral is handled inside startMp3Loop via runWhenResumed.
-    // For one-shots, resume inline — they fire in direct response to user gestures
+    // For one-shots, resume inline: they fire in direct response to user gestures
     // (countdown digits, stingers triggered by host actions) so resume will succeed.
     if (ctx.state === "suspended") ctx.resume();
 
@@ -494,7 +494,7 @@ export function useAudio() {
     const prev = lastPhaseRef.current;
     lastPhaseRef.current = phase;
 
-    // On cold page load (prev === null) only start background loops — skip one-shot stingers
+    // On cold page load (prev === null) only start background loops and skip one-shot stingers
     if (prev === null) {
       if (phase === "lobby")               play("lobby_music");
       if (phase === "question_submission") play("question_submission_music");

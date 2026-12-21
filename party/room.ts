@@ -434,7 +434,7 @@ export class GameRoom {
     this.rejoinDeadlines.delete(nickname);
     if (!player) return;
     if (player.isHost) {
-      // Host never came back — close the room and free the code
+      // Host never came back: close the room and free the code
       this.resetRoom();
       this.io.broadcast({ type: "disbanded" });
       this.io.onHostExpired();
@@ -495,7 +495,7 @@ export class GameRoom {
     else this.startPhase1();
   }
 
-  /** "Last round — double points" screen before the final question (every game, any length). */
+  /** "Last round: double points" screen before the final question (every game, any length). */
   private startFinalIntro() {
     const phaseEndsAt = this.io.now() + FINAL_INTRO_MS;
     this.phaseDeadline = phaseEndsAt;
@@ -511,9 +511,17 @@ export class GameRoom {
       phase1AnsweredNicknames: [],
       paused: false,
       pausedTimeRemaining: null,
-      underdogs: [],
+      // Known now so the announcement can already tell boosted players
+      underdogs: this.pickRoundUnderdogs(),
     };
     this.broadcastGame();
+  }
+
+  /** Who gets the Final Chance Boost this round, from the current standings. */
+  private pickRoundUnderdogs(): string[] {
+    return this.game.comebackBoost && this.game.round >= this.game.comebackFromRound
+      ? pickUnderdogs(this.members().map((p) => ({ nickname: p.nickname, total: this.totalScores.get(p.nickname) ?? 0 })))
+      : [];
   }
 
   private startPhase1() {
@@ -526,10 +534,7 @@ export class GameRoom {
     this.phase2Predictions.clear();
     this.phase2Wagers.clear();
 
-    const underdogs =
-      this.game.comebackBoost && this.game.round >= this.game.comebackFromRound
-        ? pickUnderdogs(this.members().map((p) => ({ nickname: p.nickname, total: this.totalScores.get(p.nickname) ?? 0 })))
-        : [];
+    const underdogs = this.pickRoundUnderdogs();
 
     const phaseEndsAt = this.io.now() + this.game.phase1Duration * 1000;
     this.phaseDeadline = phaseEndsAt + ANSWER_GRACE_MS;
@@ -616,7 +621,7 @@ export class GameRoom {
       leaderboard: this.buildLeaderboard(scores),
     };
     this.broadcastGame();
-    // No auto-advance — the host moves on
+    // No auto-advance: the host moves on
   }
 
   private startLeaderboard() {

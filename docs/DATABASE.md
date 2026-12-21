@@ -1,9 +1,9 @@
-# Database — What We Write and When
+# Database: What We Write and When
 
 ## Tables
 
 ### `hosts`
-One row written when the host submits the register form (`/register`) and a room code is generated — before any players join.
+One row written when the host submits the register form (`/register`) and a room code is generated, before any players join.
 
 | Column | Value |
 |---|---|
@@ -16,7 +16,7 @@ One row written when the host submits the register form (`/register`) and a room
 ---
 
 ### `games`
-One row written when the last round ends and the game transitions to the `ended` phase. This is triggered automatically by the server — no host action required beyond finishing the final round.
+One row written when the last round ends and the game transitions to the `ended` phase. This is triggered automatically by the server. No host action required beyond finishing the final round.
 
 | Column | Value |
 |---|---|
@@ -42,11 +42,11 @@ One row per round, written at the same moment as the `games` row (end of game), 
 | `question_text` | The full question text |
 | `question_type` | `binary`, `multiple_choice`, or `scale` |
 | `question_options` | JSON array of options (multiple choice only, otherwise null) |
-| `actual_result` | The consensus answer — e.g. `"yes"`, `"Pizza"`, `"6.4"` |
-| `phase1_answers` | JSON object of `{nickname: answer}` — every player's raw answer |
-| `phase2_predictions` | JSON object of `{nickname: prediction}` — every player's guess at the consensus |
-| `phase2_wagers` | JSON object of `{nickname: true/false}` — who used their double-down |
-| `scores` | JSON object of `{nickname: points}` — points earned this round |
+| `actual_result` | The consensus answer: e.g. `"yes"`, `"Pizza"`, `"6.4"` |
+| `phase1_answers` | JSON object of `{nickname: answer}`: every player's raw answer |
+| `phase2_predictions` | JSON object of `{nickname: prediction}`: every player's guess at the consensus |
+| `phase2_wagers` | JSON object of `{nickname: true/false}`: who used their double-down |
+| `scores` | JSON object of `{nickname: points}`: points earned this round |
 
 **Example for a binary question with 6 players:**
 ```json
@@ -99,7 +99,7 @@ Last round ends (phase3 of final round)
   → INSERT custom_questions (if player_questions or host_questions mode, one per question)
 ```
 
-All game writes happen in a single async burst at the end — they are non-blocking and do not affect gameplay if they fail (errors are logged server-side).
+All game writes happen in a single async burst at the end. They are non-blocking and do not affect gameplay if they fail (errors are logged server-side).
 
 ---
 

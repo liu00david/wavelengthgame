@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Scoring: bonuses add up
+- Double Down doubles any score: no 750 minimum, and it can no longer cost you points (500 becomes 1000)
+- The Underdog Boost is now the **Final Chance Boost**: 2× instead of ×1.5, with simpler wording and no emoji ("Final Chance Boost - gives the last place players 2× points automatically")
+- Each bonus adds another 1× of the base score: Double Down, the last round and the Final Chance Boost. Any two make 3×, all three make 4× (before, they multiplied, up to ×4.5)
+- Phones show a single "N× points" card after each round that lists which bonuses applied
+- The Double Down toggle and last-round banner show each player's real total (×4 for a boosted player in the last round), and boosted players see the boost during the last-round announcement too
+
+### Writing
+- No em dashes anywhere: app text, docs and code comments (rule added to `AGENTS.md`)
+
+## 2026-12-20: Comeback mechanics, synced timers, persistent rooms
+
 ### Last round: double points
 - Before the final question (every game, any length) the TV, phones and host show a 5 s "LAST ROUND: worth double points" announcement
 - The final question scores ×2; a successful Double Down on it pays ×3 (not ×4); a missed one still scores 0; the Underdog Boost still stacks (×1.5)
@@ -17,7 +29,7 @@
 - "Create Room" stays busy until the host page appears, so it can't be clicked twice during the navigation
 
 ### Underdog Boost (comeback mechanic)
-- In the final quarter of the game (2–4 rounds), last place — or the bottom two with 6+ players — earns ×1.5 points; ties at the cutoff all qualify, anyone tied for the lead doesn't
+- In the final quarter of the game (2–4 rounds), last place (or the bottom two with 6+ players) earns ×1.5 points; ties at the cutoff all qualify, anyone tied for the lead doesn't
 - Stacks with Double Down (×3 on a hit). Needs 3+ players. Host can turn it off with the new "Comeback" toggle in the lobby (on by default)
 - Phones show the boosted player a banner; the TV calls out underdogs during Phase 1/2, marks 🔥 rows on the leaderboard and previews who's boosted next round; the summary marks boosted rounds
 
@@ -55,10 +67,10 @@
 - `getPromptsForGame` now takes an optional `bank` parameter; round cap is derived from the selected bank's actual size (fixes potential `totalRounds` mismatch for smaller banks)
 
 ### Host Questions Mode
-- New "Questions by: Host" mode — host enters all questions in the lobby before locking
+- New "Questions by: Host" mode: host enters all questions in the lobby before locking
 - **Form tab**: one-at-a-time entry with type selector (Yes/No, Scale, Multi), inline validation, Enter-to-add
 - **CSV Paste tab**: paste multiple questions at once; Validate shows per-row errors with line numbers; overflow rows shown struck-through before import with a discard warning
-- CSV format: `type,text,opt1,opt2,opt3,opt4,labelLow,labelHigh` — types are `binary`, `scale`, `mc`
+- CSV format: `type,text,opt1,opt2,opt3,opt4,labelLow,labelHigh`, with types `binary`, `scale`, `mc`
 - Randomize question order toggle (off = play in entry order)
 - Reducing the question count setting trims the queue immediately
 - Host questions saved to `custom_questions` table at game end (same as player questions)
@@ -84,7 +96,7 @@
 
 ---
 
-## 2026-06-24 — Rejoin & Active Status
+## 2026-06-24: Rejoin & Active Status
 
 - Fixed host rejoin logic: server broadcasts `host_reconnected` when host returns within grace period
 - Fixed player rejoin: `duplicate_tab` detection added to host lobby
@@ -93,7 +105,7 @@
 
 ---
 
-## 2026-06-23 — Room Direct Access & Database Integration
+## 2026-06-23: Room Direct Access & Database Integration
 
 - Added Supabase integration: `hosts`, `games`, `game_rounds`, `custom_questions` tables
 - Host token authentication: 32-char token generated at registration, validated on every host join/rejoin

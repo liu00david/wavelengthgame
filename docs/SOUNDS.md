@@ -1,4 +1,4 @@
-# Audio System — Consensus Game
+# Audio System: Consensus Game
 
 All audio plays on the **TV screen** (`/tv/[roomCode]` and `/tv/[roomCode]/game`).
 Player phones also hear the last-5-second timer ticks during phase 1 and phase 2.
@@ -26,7 +26,7 @@ Players submit their own prompts before the game begins.
 
 | Sound | Trigger | Notes |
 |-------|---------|-------|
-| *(silence)* | Phase enters | Music stops. No sounds during question collection — keeps focus on writing. |
+| *(silence)* | Phase enters | Music stops. No sounds during question collection, to keep focus on writing. |
 
 ---
 
@@ -44,7 +44,7 @@ using a stable `useCallback` ref so WebSocket updates cannot restart the timer c
 
 ---
 
-### Phase 1 — Answer
+### Phase 1: Answer
 Players submit their answer to the question on their phones.
 
 | Sound | Trigger | Notes |
@@ -58,7 +58,7 @@ Players submit their answer to the question on their phones.
 
 ---
 
-### Phase 2 — Predict
+### Phase 2: Predict
 Players who answered in phase 1 now predict what the crowd answered.
 
 | Sound | Trigger | Notes |
@@ -70,7 +70,7 @@ Players who answered in phase 1 now predict what the crowd answered.
 
 ---
 
-### Phase 3 — Reveal
+### Phase 3: Reveal
 The host manually advances here. Everyone's answers are shown on the TV.
 
 | Sound | Trigger | Notes |
@@ -89,11 +89,11 @@ Scores for the just-completed round. Host clicks "Next Round" to continue.
 | **Leaderboard fanfare** | Phase transition | 5-note ascending run G A B C E (triangle, 75ms apart) → held G major chord (523/659/784 Hz sine, 550ms) + noise splash. |
 
 > After the **final** round, the server skips the leaderboard phase and goes directly to
-> `ended` — the fanfare does not play at end-of-game.
+> `ended`: the fanfare does not play at end-of-game.
 
 ---
 
-### Game Over — Podium (`ended`)
+### Game Over: Podium (`ended`)
 Final standings shown after all rounds are complete.
 
 | Sound | Trigger | Notes |
@@ -104,14 +104,14 @@ Final standings shown after all rounds are complete.
 
 ## Architecture
 
-- **Engine:** Web Audio API — zero audio files, all synthesized with oscillators and noise buffers.
+- **Engine:** Web Audio API: zero audio files, all synthesized with oscillators and noise buffers.
 - **Singleton context:** Shared via `window.__audioCtx` so hook instances across lobby and game pages share one context.
-- **Master gain:** `window.__masterGain` (0.4 default) — single output point for all sounds. Mute sets it to 0.
+- **Master gain:** `window.__masterGain` (0.4 default): single output point for all sounds. Mute sets it to 0.
 - **Mute persistence:** `window.__audioMuted` carries the mute state across page navigations.
 - **Loops:** Lookahead `setTimeout` scheduler, ~200ms ahead, for gapless looping.
 - **Hook:** `useAudio()` in `src/lib/useAudio.ts`. Exports `play(event, opts?)`, `syncPhase(phase)`, `muted`, `toggleMute`, plus test-UI helpers `currentLoop`, `paused`, `pauseAudio`, `resumeAudio`.
 
-### `syncPhase` — live transition guard
+### `syncPhase`: live transition guard
 
 `syncPhase` records the previous phase in a ref. On cold page load (`prev === null`) it
 only starts lobby music if the current phase is `lobby`, and skips all stingers. This
@@ -163,6 +163,6 @@ prevents fanfares and jingles from firing on a browser refresh mid-game.
 
 ## Switching to real audio files
 
-See `FUTURE_FEATURES.md` — Option A (Howler.js + files in `public/sounds/`) is the
+See `FUTURE_FEATURES.md`: Option A (Howler.js + files in `public/sounds/`) is the
 recommended upgrade path. The `play(event)` hook interface stays identical; only the
 internals of each `play*` function change.

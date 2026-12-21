@@ -246,7 +246,7 @@ function HostGameContent() {
     (send) => {
       const hostName = localStorage.getItem("consensus_host_name") ?? "Host";
       const hostToken = localStorage.getItem("consensus_host_token") ?? "";
-      // Always rejoin first — server will restore our connection and send current game state
+      // Always rejoin first: server will restore our connection and send current game state
       send({ type: "rejoin", nickname: hostName, hostToken });
       // Only start the game if this session hasn't started it yet (not a page refresh)
       const startedKey = `${roomCode}_started`;
@@ -343,9 +343,9 @@ function HostGameContent() {
     question_submission: "Question Collection",
     countdown: "Starting...",
     final_round: "🏁 Last round coming up…",
-    phase1: "Phase 1 — Answer",
-    phase2: "Phase 2 — Predict",
-    phase3: "Phase 3 — Reveal",
+    phase1: "Phase 1: Answer",
+    phase2: "Phase 2: Predict",
+    phase3: "Phase 3: Reveal",
     leaderboard: "Leaderboard",
     ended: "Game Over",
   };
@@ -434,7 +434,7 @@ function HostGameContent() {
           )}
           {(phase === "phase1" || phase === "phase2") && (gameState?.underdogs.length ?? 0) > 0 && (
             <p className="text-[#ffb870] text-sm font-bold mb-3">
-              🔥 Underdog Boost ×{UNDERDOG_MULTIPLIER}: {gameState!.underdogs.join(", ")}
+              Final Chance Boost {UNDERDOG_MULTIPLIER}×: {gameState!.underdogs.join(", ")}
             </p>
           )}
 

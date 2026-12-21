@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyDoubleDown,
   calculateProximityScore,
   comebackFromRound,
   comebackRoundCount,
@@ -36,24 +35,24 @@ test("multiple choice rewards rarer winners and accepts tied winners", () => {
   assert.equal(calculateProximityScore("C", actual, 4, "multiple_choice", votes), 0);
 });
 
-test("Double Down pays x2 at 750+ and 0 below", () => {
-  assert.equal(applyDoubleDown(1000, true), 2000);
-  assert.equal(applyDoubleDown(750, true), 1500);
-  assert.equal(applyDoubleDown(749, true), 0);
-  assert.equal(applyDoubleDown(500, false), 500);
+test("Double Down doubles any score, with no minimum", () => {
+  const answers = new Map<string, string | number>([["a", "yes"], ["b", "yes"], ["c", "yes"], ["d", "yes"]]);
+  const predictions = new Map<string, string | number>([["a", 4], ["b", 4], ["c", 3], ["d", 0]]);
+  const wagers = new Map([["a", false], ["b", true], ["c", true], ["d", true]]);
+  assert.deepEqual(computeScores(yesNo, answers, predictions, wagers, 4, 4), {
+    a: 1000, // plain
+    b: 2000, // exact
+    c: 1000, // 500 doubled
+    d: 0, // nothing to double
+  });
 });
 
-test("Underdog multiplier applies on top of Double Down", () => {
+test("the Final Chance Boost is 2×, and adds 1× on top of Double Down (3×)", () => {
   const answers = new Map<string, string | number>([["a", "yes"], ["b", "yes"], ["c", "yes"], ["d", "yes"]]);
   const predictions = new Map<string, string | number>([["a", 4], ["b", 4], ["c", 3], ["d", 4]]);
-  const wagers = new Map([["a", false], ["b", true], ["c", true], ["d", true]]);
-  const scores = computeScores(yesNo, answers, predictions, wagers, 4, 4, new Set(["d", "c"]));
-  assert.deepEqual(scores, {
-    a: 1000, // plain
-    b: 2000, // Double Down hit
-    c: 0, // Double Down missed (500 < 750), boost of 0 is still 0
-    d: 3000, // Double Down hit, boosted x1.5
-  });
+  const wagers = new Map([["d", true]]);
+  const scores = computeScores(yesNo, answers, predictions, wagers, 4, 4, new Set(["c", "d"]));
+  assert.deepEqual(scores, { a: 1000, b: 1000, c: 1000, d: 3000 });
 });
 
 test("comeback window covers the last quarter of the game, 2–4 rounds", () => {
@@ -72,22 +71,20 @@ test("underdogs: last place, bottom two with 6+ players, ties included, never th
   assert.deepEqual(pickUnderdogs(p(0, 0, 0, 0)), [], "nobody is behind");
 });
 
-test("final round: everything ×2, a successful Double Down ×3 (not ×4), a missed one still 0", () => {
-  assert.equal(applyDoubleDown(800, false, true), 1600);
-  assert.equal(applyDoubleDown(800, true, true), 2400);
-  assert.equal(applyDoubleDown(749, true, true), 0);
-  assert.equal(applyDoubleDown(300, false, true), 600);
+test("last round: everyone 2×, Double Down 3×, Double Down + boost 4×", () => {
   const answers = new Map<string, string | number>([["a", "yes"], ["b", "yes"], ["c", "yes"], ["d", "no"]]);
   const preds = new Map<string, string | number>([["a", 3], ["b", 3], ["c", 3], ["d", 2]]);
-  const wagers = new Map([["b", true]]);
-  // c is an underdog: ×2 final × ×1.5
-  assert.deepEqual(computeScores(yesNo, answers, preds, wagers, 3, 4, new Set(["c"]), true), { a: 2000, b: 3000, c: 3000, d: 1000 });
+  const wagers = new Map([["b", true], ["c", true]]);
+  // c is boosted: 1× + Double Down 1× + last round 1× + boost 1×
+  assert.deepEqual(computeScores(yesNo, answers, preds, wagers, 3, 4, new Set(["c"]), true), { a: 2000, b: 3000, c: 4000, d: 1000 });
 });
 
-test("roundMultiplier describes the combined boost", () => {
+test("roundMultiplier: each bonus adds 1×", () => {
   assert.equal(roundMultiplier({ doubled: false, finalRound: false, underdog: false }), 1);
   assert.equal(roundMultiplier({ doubled: true, finalRound: false, underdog: false }), 2);
   assert.equal(roundMultiplier({ doubled: false, finalRound: true, underdog: false }), 2);
+  assert.equal(roundMultiplier({ doubled: false, finalRound: false, underdog: true }), 2);
   assert.equal(roundMultiplier({ doubled: true, finalRound: true, underdog: false }), 3);
-  assert.equal(roundMultiplier({ doubled: true, finalRound: true, underdog: true }), 4.5);
+  assert.equal(roundMultiplier({ doubled: false, finalRound: true, underdog: true }), 3);
+  assert.equal(roundMultiplier({ doubled: true, finalRound: true, underdog: true }), 4);
 });

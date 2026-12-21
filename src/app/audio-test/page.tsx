@@ -35,22 +35,22 @@ const SECTIONS: Section[] = [
     title: "Background Loops",
     color: "#25a59f",
     sounds: [
-      { label: "Lobby Music",               description: "Gentle loop — players joining",            event: "lobby_music",               isLoop: true, accent: "#25a59f" },
-      { label: "Question Submission Music", description: "Creative loop — players writing questions", event: "question_submission_music", isLoop: true, accent: "#4dd9d2" },
-      { label: "Phase 1 Music",             description: "Upbeat loop — answering phase",             event: "phase1_start",              isLoop: true, accent: "#7862FF" },
-      { label: "Phase 2 Music",             description: "Tense loop — predicting phase",             event: "phase2_start",              isLoop: true, accent: "#4a82d0" },
-      { label: "Endgame Music",             description: "Victory loop — podium / game over screen",  event: "endgame_music",             isLoop: true, accent: "#f6dc53" },
+      { label: "Lobby Music",               description: "Gentle loop, players joining",            event: "lobby_music",               isLoop: true, accent: "#25a59f" },
+      { label: "Question Submission Music", description: "Creative loop, players writing questions", event: "question_submission_music", isLoop: true, accent: "#4dd9d2" },
+      { label: "Phase 1 Music",             description: "Upbeat loop, answering phase",             event: "phase1_start",              isLoop: true, accent: "#7862FF" },
+      { label: "Phase 2 Music",             description: "Tense loop, predicting phase",             event: "phase2_start",              isLoop: true, accent: "#4a82d0" },
+      { label: "Endgame Music",             description: "Victory loop, podium / game over screen",  event: "endgame_music",             isLoop: true, accent: "#f6dc53" },
     ],
   },
   {
     title: "Game Flow Stingers",
     color: "#7862FF",
     sounds: [
-      { label: "Countdown 3",      description: "Low pop (330 Hz) — pre-game 3",              event: "countdown_3",       isLoop: false, accent: "#7862FF" },
-      { label: "Countdown 2",      description: "Mid pop (440 Hz) — pre-game 2",              event: "countdown_2",       isLoop: false, accent: "#4dd9d2" },
-      { label: "Countdown 1",      description: "High pop (660 Hz) — pre-game 1",             event: "countdown_1",       isLoop: false, accent: "#f6dc53" },
-      { label: "Reveal Gong",      description: "Gong hit — phase 3 reveal transition",        event: "phase3_start",      isLoop: false, accent: "#c94f7a" },
-      { label: "Leaderboard",      description: "Ascending run + chord — scores screen",      event: "leaderboard_start", isLoop: false, accent: "#f6dc53" },
+      { label: "Countdown 3",      description: "Low pop (330 Hz): pre-game 3",              event: "countdown_3",       isLoop: false, accent: "#7862FF" },
+      { label: "Countdown 2",      description: "Mid pop (440 Hz): pre-game 2",              event: "countdown_2",       isLoop: false, accent: "#4dd9d2" },
+      { label: "Countdown 1",      description: "High pop (660 Hz): pre-game 1",             event: "countdown_1",       isLoop: false, accent: "#f6dc53" },
+      { label: "Reveal Gong",      description: "Gong hit, phase 3 reveal transition",        event: "phase3_start",      isLoop: false, accent: "#c94f7a" },
+      { label: "Leaderboard",      description: "Ascending run + chord, scores screen",      event: "leaderboard_start", isLoop: false, accent: "#f6dc53" },
 
     ],
   },
@@ -58,21 +58,21 @@ const SECTIONS: Section[] = [
     title: "TV Reactions",
     color: "#4dd9d2",
     sounds: [
-      { label: "Player Join",    description: "Soft bloop — new player appears in lobby",     event: "player_join",    isLoop: false, accent: "#4dd9d2" },
-      { label: "Answer In",      description: "Subtle pop — one answer received",             event: "answer_in",      isLoop: false, accent: "#25a59f" },
+      { label: "Player Join",    description: "Soft bloop, new player appears in lobby",     event: "player_join",    isLoop: false, accent: "#4dd9d2" },
+      { label: "Answer In",      description: "Subtle pop, one answer received",             event: "answer_in",      isLoop: false, accent: "#25a59f" },
 
-      { label: "Score Tick",     description: "Soft tick — score counting up on leaderboard", event: "score_tick",     isLoop: false, accent: "#f6dc53" },
+      { label: "Score Tick",     description: "Soft tick, score counting up on leaderboard", event: "score_tick",     isLoop: false, accent: "#f6dc53" },
     ],
   },
   {
     title: "Timer Ticks",
     color: "#c94f7a",
     sounds: [
-      { label: "Tick — 5s left", description: "urgency 0.0", event: "timer_tick", opts: { urgency: 0.0 }, isLoop: false, accent: "#4a6aaa" },
-      { label: "Tick — 4s left", description: "urgency 0.2", event: "timer_tick", opts: { urgency: 0.2 }, isLoop: false, accent: "#5a7aaa" },
-      { label: "Tick — 3s left", description: "urgency 0.4", event: "timer_tick", opts: { urgency: 0.4 }, isLoop: false, accent: "#7862FF" },
-      { label: "Tick — 2s left", description: "urgency 0.6", event: "timer_tick", opts: { urgency: 0.6 }, isLoop: false, accent: "#c94f7a" },
-      { label: "Tick — 1s left", description: "urgency 0.8", event: "timer_tick", opts: { urgency: 0.8 }, isLoop: false, accent: "#9a3558" },
+      { label: "Tick: 5s left", description: "urgency 0.0", event: "timer_tick", opts: { urgency: 0.0 }, isLoop: false, accent: "#4a6aaa" },
+      { label: "Tick: 4s left", description: "urgency 0.2", event: "timer_tick", opts: { urgency: 0.2 }, isLoop: false, accent: "#5a7aaa" },
+      { label: "Tick: 3s left", description: "urgency 0.4", event: "timer_tick", opts: { urgency: 0.4 }, isLoop: false, accent: "#7862FF" },
+      { label: "Tick: 2s left", description: "urgency 0.6", event: "timer_tick", opts: { urgency: 0.6 }, isLoop: false, accent: "#c94f7a" },
+      { label: "Tick: 1s left", description: "urgency 0.8", event: "timer_tick", opts: { urgency: 0.8 }, isLoop: false, accent: "#9a3558" },
     ],
   },
 ];
@@ -116,7 +116,7 @@ function EqBars({ color }: { color: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Sound row — playable
+// Sound row: playable
 // ---------------------------------------------------------------------------
 function SoundRow({
   entry,
@@ -184,7 +184,7 @@ function SoundRow({
 }
 
 // ---------------------------------------------------------------------------
-// Sound row — missing/TODO
+// Sound row: missing/TODO
 // ---------------------------------------------------------------------------
 function MissingRow({ entry }: { entry: Extract<SoundEntry, { missing: true }> }) {
   return (
@@ -299,11 +299,11 @@ export default function AudioTestPage() {
         <section className="bg-[#0f2660] rounded-2xl border border-[#2a4a8a] p-5">
           <h2 className="text-sm font-black text-[#4dd9d2] mb-3 uppercase tracking-widest">Tuning reference</h2>
           <div className="text-[#7a96c8] text-xs flex flex-col gap-2 leading-relaxed">
-            <p><strong className="text-white">Pitch</strong> — <code className="text-[#f6dc53]">freq</code> in Hz. C4=262, D4=294, E4=330, G4=392, A4=440, C5=523, G5=784. Doubling = octave up.</p>
-            <p><strong className="text-white">Volume</strong> — <code className="text-[#f6dc53]">gain</code> (0–1) per note, or master volume at top of file.</p>
-            <p><strong className="text-white">Waveform</strong> — <code className="text-[#f6dc53]">type</code>: <em>sine</em> = smooth, <em>triangle</em> = bright, <em>square</em> = harsh, <em>sawtooth</em> = buzzy.</p>
-            <p><strong className="text-white">Tempo</strong> — <code className="text-[#f6dc53]">BPM</code> at top of each <code className="text-[#f6dc53]">start*Music</code> function.</p>
-            <p><strong className="text-white">Loop notes</strong> — <code className="text-[#f6dc53]">beat</code> = when in bar (0–7), <code className="text-[#f6dc53]">dur</code> = length in beats.</p>
+            <p><strong className="text-white">Pitch</strong>: <code className="text-[#f6dc53]">freq</code> in Hz. C4=262, D4=294, E4=330, G4=392, A4=440, C5=523, G5=784. Doubling = octave up.</p>
+            <p><strong className="text-white">Volume</strong>: <code className="text-[#f6dc53]">gain</code> (0–1) per note, or master volume at top of file.</p>
+            <p><strong className="text-white">Waveform</strong>: <code className="text-[#f6dc53]">type</code>: <em>sine</em> = smooth, <em>triangle</em> = bright, <em>square</em> = harsh, <em>sawtooth</em> = buzzy.</p>
+            <p><strong className="text-white">Tempo</strong>: <code className="text-[#f6dc53]">BPM</code> at top of each <code className="text-[#f6dc53]">start*Music</code> function.</p>
+            <p><strong className="text-white">Loop notes</strong>: <code className="text-[#f6dc53]">beat</code> = when in bar (0–7), <code className="text-[#f6dc53]">dur</code> = length in beats.</p>
           </div>
         </section>
 

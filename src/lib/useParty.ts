@@ -30,7 +30,7 @@ export function useParty(
   const [lobbyState, setLobbyState] = useState<LobbyState | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(null);
 
-  // Keep callbacks in refs — usePartySocket calls these via its own ref, always current
+  // Keep callbacks in refs: usePartySocket calls these via its own ref, always current
   const onOpenRef = useRef(onOpen);
   const onMessageRef = useRef(onMessage);
   const sendRef = useRef<Send>(() => {});

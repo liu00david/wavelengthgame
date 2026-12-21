@@ -1,16 +1,19 @@
-// Pure scoring rules, shared by the party server and the UI. Covered by party/room.test.ts.
+// Pure scoring rules, shared by the party server and the UI. Covered by tests/scoring.test.ts.
 import type { Prompt, PromptType } from "./prompts";
 
-/** Base points a Double Down prediction needs to pay ×2; below this it scores 0. */
-export const DOUBLE_DOWN_THRESHOLD = 750;
-
-/** The last question of every game is worth double… */
+/**
+ * Bonuses add up: each one adds another 1× of the round's base score.
+ * - Double Down (once per game): 2×
+ * - The last round of every game: 2× for everyone
+ * - Final Chance Boost (called "underdog" in code): 2× for last place in the final rounds
+ * Any two make 3×, all three make 4×.
+ */
+export const DOUBLE_DOWN_MULTIPLIER = 2;
 export const FINAL_ROUND_MULTIPLIER = 2;
-/** …and a Double Down on it pays ×3 (not ×2 × ×2). Below the threshold it still scores 0. */
+/** A Double Down on the last round: 1× + 1× + 1×. */
 export const FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER = 3;
-
-/** Underdog Boost: last place (bottom 2 with 6+ players) earns ×1.5 in the final rounds. */
-export const UNDERDOG_MULTIPLIER = 1.5;
+/** Final Chance Boost: last place (bottom 2 with 6+ players) in the final rounds. */
+export const UNDERDOG_MULTIPLIER = 2;
 export const UNDERDOG_MIN_PLAYERS = 3;
 export const UNDERDOG_TWO_SLOT_PLAYERS = 6;
 
@@ -74,22 +77,9 @@ export function computeActualResult(prompt: Prompt, answers: Map<string, string 
   return Math.round((sum / answers.size) * 10) / 10;
 }
 
-/**
- * Double Down pays ×2 for a strong prediction and wipes out a weak one. In the final round
- * everything is worth double, and a successful Double Down pays ×3 in total.
- */
-export function applyDoubleDown(base: number, doubled: boolean, finalRound = false): number {
-  if (!doubled) return finalRound ? base * FINAL_ROUND_MULTIPLIER : base;
-  if (base < DOUBLE_DOWN_THRESHOLD) return 0;
-  return base * (finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2);
-}
-
-/** The combined multiplier on a round's base score (0 for a missed Double Down). */
+/** The combined multiplier on a round's base score: 1× plus 1× for each bonus. */
 export function roundMultiplier(opts: { doubled: boolean; finalRound: boolean; underdog: boolean }): number {
-  const dd = opts.doubled
-    ? (opts.finalRound ? FINAL_ROUND_DOUBLE_DOWN_MULTIPLIER : 2)
-    : (opts.finalRound ? FINAL_ROUND_MULTIPLIER : 1);
-  return dd * (opts.underdog ? UNDERDOG_MULTIPLIER : 1);
+  return 1 + Number(opts.doubled) + Number(opts.finalRound) + Number(opts.underdog);
 }
 
 export function computeScores(
@@ -106,14 +96,16 @@ export function computeScores(
   const scores: Record<string, number> = {};
   predictions.forEach((prediction, nickname) => {
     const base = calculateProximityScore(prediction, actual, N, prompt.type, voteCounts);
-    let pts = applyDoubleDown(base, wagers.get(nickname) ?? false, finalRound);
-    if (underdogs.has(nickname)) pts *= UNDERDOG_MULTIPLIER;
-    scores[nickname] = Math.round(pts);
+    scores[nickname] = base * roundMultiplier({
+      doubled: wagers.get(nickname) ?? false,
+      finalRound,
+      underdog: underdogs.has(nickname),
+    });
   });
   return scores;
 }
 
-/** How many final rounds the Underdog Boost covers: a quarter of the game, 2–4 rounds, never round 1. */
+/** How many final rounds the Final Chance Boost covers: a quarter of the game, 2–4 rounds, never round 1. */
 export function comebackRoundCount(totalRounds: number): number {
   return Math.max(0, Math.min(Math.max(2, Math.min(4, Math.ceil(totalRounds / 4))), totalRounds - 1));
 }
@@ -123,7 +115,7 @@ export function comebackFromRound(totalRounds: number): number {
 }
 
 /**
- * Who gets the Underdog Boost this round: the lowest total (lowest two with 6+ players),
+ * Who gets the Final Chance Boost this round: the lowest total (lowest two with 6+ players),
  * plus anyone tied at the cutoff. Nobody tied with the leader qualifies, so a dead-even
  * game (e.g. everyone on 0) boosts no one.
  */
